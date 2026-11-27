@@ -22,7 +22,8 @@ Plan: `docs/superpowers/plans/2026-11-14-milestone1-engine-binding.md`
 4. **Keep the controller small.** The always-on process must stay at a few MB. Anything that
    needs the model, or that allocates megabytes, belongs in the worker process.
 5. **One visible thing.** The app shows nothing until the hotkey is pressed; then one mic button
-   docks to the right edge of the screen. No tray icon, no overlay panel, no dialogs.
+   docks to the right edge of the screen. The tray icon is the one permanent presence (it only
+   redraws while it animates). No overlay panel, no dialogs.
 6. **Windows first, portable by construction.** Optimize for Windows, but keep platform calls
    behind the `src/platform/<os>/` interfaces so a Linux port is new backends, not a rewrite.
 
@@ -33,6 +34,7 @@ src/core/          portable logic — no OS headers, no platform assumptions
   wav.*            WAV file → mono float32 @ 16 kHz
   text.*           filler-word removal, whitespace tidy, trailing space
   log.*            leveled logger
+  tray_art.*       the tray icon artwork (signed-distance shapes, no image files)
 src/engine/        the transcribe.dll C ABI (the only place that knows about the engine)
   transcribe_api.*
 src/platform/win32/ Win32 backends (hotkey, audio, typing, mic button) — Milestone 2+
@@ -154,7 +156,8 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
 - **Milestones 2–3 (done):** hotkey hook, waveIn capture, SendInput typing; the controller/worker
   split with a 60 s idle unload; the worker is reused between takes (the model loads once).
 - **Milestone 4 (done):** live streaming decode (primary path, batch fallback), the mic button,
-  the tray icon (states mirrored, runtime-drawn glyph shared by both).
+  the tray icon (Handy-style monochrome glyphs from `src/core/tray_art.*`, theme-aware, animated
+  while recording and decoding).
 - **Config file (`config.json`), README, BUILD.md (the rebuild guide).**
 - **Latest work:** the silent-microphone watchdog — see §7a and `CLAUDE.md`.
 

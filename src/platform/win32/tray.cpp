@@ -3,18 +3,18 @@
 #include <shellapi.h>
 
 #include <algorithm>
-#include <cmath>
-#include <cstdint>
 #include <cstring>
 #include <vector>
 
-#include "platform/win32/mic_glyph.h"
+#include "core/tray_art.h"
 
 namespace pt {
 namespace win32 {
 namespace {
 
-constexpr int kIconSize = 32;  // the shell scales it down
+// The shell scales it to the notification area's size (16 px at 100 %, 24 at
+// 150 %, ...); the artwork is anti-aliased, so the scaling stays clean.
+constexpr int kIconSize = 32;
 
 std::wstring widen(const std::string& value) {
   if (value.empty()) return std::wstring();
@@ -26,177 +26,96 @@ std::wstring widen(const std::string& value) {
   return result;
 }
 
-MicColour glyph_for(TrayState state) {
+TrayGlyph glyph_for(TrayState state) {
   switch (state) {
-    case TrayState::Waiting: return MicColour::Idle;
-    case TrayState::Recording: return MicColour::Active;
-    case TrayState::Working: return MicColour::Working;
-    case TrayState::Error: return MicColour::Attention;
+    case TrayState::Waiting: return TrayGlyph::Waiting;
+    case TrayState::Recording: return TrayGlyph::Recording;
+    case TrayState::Working: return TrayGlyph::Working;
+    case TrayState::Error: return TrayGlyph::Error;
   }
-  return MicColour::Idle;
+  return TrayGlyph::Waiting;
 }
 
-// The icon is a rounded dark badge with the microphone on it: the badge is
-// what the shell shows, the glyph carries the state.
-struct IconPixels {
-  std::vector<uint8_t> bgra;  // kIconSize * kIconSize * 4
-};
-
-IconPixels render_pixels(MicColour state) {
-  IconPixels pixels;
-  pixels.bgra.assign(static_cast<size_t>(kIconSize) * kIconSize * 4, 0);
-
-  BITMAPINFO info;
-  ZeroMemory(&info, sizeof(info));
-  info.bmiHeader.biSize = sizeof(info.bmiHeader);
-  info.bmiHeader.biWidth = kIconSize;
-  info.bmiHeader.biHeight = -kIconSize;  // top-down
-  info.bmiHeader.biPlanes = 1;
-  info.bmiHeader.biBitCount = 32;
-  info.bmiHeader.biCompression = BI_RGB;
-
-  void* bits = nullptr;
-  HDC screen = GetDC(nullptr);
-  HDC dc = CreateCompatibleDC(screen);
-  HBITMAP bitmap = CreateDIBSection(screen, &info, DIB_RGB_COLORS, &bits, nullptr, 0);
-  if (bitmap == nullptr || bits == nullptr) {
-    if (bitmap != nullptr) DeleteObject(bitmap);
-    DeleteDC(dc);
-    ReleaseDC(nullptr, screen);
-    return pixels;
-  }
-
-  HGDIOBJ old = SelectObject(dc, bitmap);
-
-  // The badge.
-  const COLORREF badge = RGB(24, 24, 28);
-  const HBRUSH brush = CreateSolidBrush(badge);
-  const RECT full{0, 0, kIconSize, kIconSize};
-  FillRect(dc, &full, brush);
-  DeleteObject(brush);
-
-  // The glyph.
-  const RECT glyph_bounds{4, 3, kIconSize - 4, kIconSize - 3};
-  draw_mic_glyph(dc, glyph_bounds, mic_colour(state));
-
-  GdiFlush();
-  std::memcpy(pixels.bgra.data(), bits, pixels.bgra.size());
-
-  SelectObject(dc, old);
-  DeleteObject(bitmap);
-  DeleteDC(dc);
-  ReleaseDC(nullptr, screen);
-
-  // Alpha: everything outside the rounded badge is transparent.
-  const double radius = 6.0;
-  for (int y = 0; y < kIconSize; ++y) {
-    for (int x = 0; x < kIconSize; ++x) {
-      const size_t index = (static_cast<size_t>(y) * kIconSize + x) * 4;
-      // Distance to the rounded square.
-      const double dx = std::max(std::max(radius - x, 0.0),
-                                 static_cast<double>(x - (kIconSize - 1 - radius)));
-      const double dy = std::max(std::max(radius - y, 0.0),
-                                 static_cast<double>(y - (kIconSize - 1 - radius)));
-      const bool inside = (dx * dx + dy * dy) <= (radius * radius);
-      pixels.bgra[index + 3] = inside ? 255 : 0;
-    }
-  }
-  return pixels;
-}
-
-// Builds a shell icon (colour bitmap + 1-bit mask) from the rendered pixels.
-HICON make_icon(MicColour state) {
-  const IconPixels pixels = render_pixels(state);
-
-  BITMAPINFO colour_info;
-  ZeroMemory(&colour_info, sizeof(colour_info));
-  colour_info.bmiHeader.biSize = sizeof(colour_info.bmiHeader);
-  colour_info.bmiHeader.biWidth = kIconSize;
-  colour_info.bmiHeader.biHeight = -kIconSize;
-  colour_info.bmiHeader.biPlanes = 1;
-  colour_info.bmiHeader.biBitCount = 32;
-  colour_info.bmiHeader.biCompression = BI_RGB;
-
-  void* colour_bits = nullptr;
-  HDC screen = GetDC(nullptr);
-  HBITMAP colour_bitmap = CreateDIBSection(screen, &colour_info, DIB_RGB_COLORS, &colour_bits,
-                                           nullptr, 0);
-  if (colour_bitmap == nullptr || colour_bits == nullptr) {
-    if (colour_bitmap != nullptr) DeleteObject(colour_bitmap);
-    ReleaseDC(nullptr, screen);
-    return nullptr;
-  }
-  std::memcpy(colour_bits, pixels.bgra.data(), pixels.bgra.size());
-
-  // The mask: 0 where the icon is opaque.
-  const int mask_stride = ((kIconSize + 31) / 32) * 4;
-  std::vector<uint8_t> mask(static_cast<size_t>(mask_stride) * kIconSize, 0);
-  for (int y = 0; y < kIconSize; ++y) {
-    for (int x = 0; x < kIconSize; ++x) {
-      const size_t index = (static_cast<size_t>(y) * kIconSize + x) * 4;
-      if (pixels.bgra[index + 3] == 0) {
-        mask[static_cast<size_t>(y) * mask_stride + (x / 8)] |=
-            static_cast<uint8_t>(0x80u >> (x % 8));
-      }
-    }
-  }
-
-  BITMAPINFO mask_info;
-  ZeroMemory(&mask_info, sizeof(mask_info));
-  mask_info.bmiHeader.biSize = sizeof(mask_info.bmiHeader);
-  mask_info.bmiHeader.biWidth = kIconSize;
-  mask_info.bmiHeader.biHeight = -kIconSize;
-  mask_info.bmiHeader.biPlanes = 1;
-  mask_info.bmiHeader.biBitCount = 1;
-  mask_info.bmiHeader.biCompression = BI_RGB;
-
-  void* mask_bits = nullptr;
-  HBITMAP mask_bitmap = CreateDIBSection(screen, &mask_info, DIB_RGB_COLORS, &mask_bits, nullptr,
-                                         0);
-  if (mask_bitmap == nullptr || mask_bits == nullptr) {
-    if (mask_bitmap != nullptr) DeleteObject(mask_bitmap);
-    DeleteObject(colour_bitmap);
-    ReleaseDC(nullptr, screen);
-    return nullptr;
-  }
-  std::memcpy(mask_bits, mask.data(), mask.size());
-
-  ICONINFO info;
-  ZeroMemory(&info, sizeof(info));
-  info.hbmMask = mask_bitmap;
-  info.hbmColor = colour_bitmap;
-
-  HICON icon = CreateIconIndirect(&info);
-
-  DeleteObject(mask_bitmap);
-  DeleteObject(colour_bitmap);
-  ReleaseDC(nullptr, screen);
-  return icon;
-}
-
-}  // namespace
-
-bool render_tray_icon(const std::string& path, TrayState state) {
-  const IconPixels pixels = render_pixels(glyph_for(state));
-
+BITMAPINFO top_down_info(int bits_per_pixel) {
   BITMAPINFO info;
   ZeroMemory(&info, sizeof(info));
   info.bmiHeader.biSize = sizeof(info.bmiHeader);
   info.bmiHeader.biWidth = kIconSize;
   info.bmiHeader.biHeight = -kIconSize;
   info.bmiHeader.biPlanes = 1;
-  info.bmiHeader.biBitCount = 24;
+  info.bmiHeader.biBitCount = static_cast<WORD>(bits_per_pixel);
   info.bmiHeader.biCompression = BI_RGB;
+  return info;
+}
 
+// Builds a shell icon from straight-alpha BGRA pixels. The 32-bit colour
+// bitmap carries the alpha; the 1-bit mask is all zeros because the shell
+// uses the alpha channel whenever it is present.
+HICON make_icon(const std::vector<uint8_t>& bgra) {
+  HDC screen = GetDC(nullptr);
+
+  BITMAPINFO colour_info = top_down_info(32);
+  void* colour_bits = nullptr;
+  HBITMAP colour = CreateDIBSection(screen, &colour_info, DIB_RGB_COLORS, &colour_bits,
+                                    nullptr, 0);
+  BITMAPINFO mask_info = top_down_info(1);
+  void* mask_bits = nullptr;
+  HBITMAP mask = CreateDIBSection(screen, &mask_info, DIB_RGB_COLORS, &mask_bits, nullptr, 0);
+  ReleaseDC(nullptr, screen);
+
+  HICON icon = nullptr;
+  if (colour != nullptr && colour_bits != nullptr && mask != nullptr && mask_bits != nullptr) {
+    std::memcpy(colour_bits, bgra.data(), bgra.size());
+    const int mask_stride = ((kIconSize + 31) / 32) * 4;
+    std::memset(mask_bits, 0, static_cast<size_t>(mask_stride) * kIconSize);
+
+    ICONINFO info;
+    ZeroMemory(&info, sizeof(info));
+    info.fIcon = TRUE;
+    info.hbmMask = mask;
+    info.hbmColor = colour;
+    icon = CreateIconIndirect(&info);  // copies the bitmaps
+  }
+  if (mask != nullptr) DeleteObject(mask);
+  if (colour != nullptr) DeleteObject(colour);
+  return icon;
+}
+
+}  // namespace
+
+bool taskbar_is_light() {
+  DWORD value = 0;
+  DWORD size = sizeof(value);
+  const LSTATUS status = RegGetValueW(
+      HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+      L"SystemUsesLightTheme", RRF_RT_REG_DWORD, nullptr, &value, &size);
+  // Missing value: Windows 10 before 1903, whose taskbar is always dark.
+  return status == ERROR_SUCCESS && value != 0;
+}
+
+bool render_tray_icon(const std::string& path, TrayState state, bool light_taskbar) {
+  TrayFrame frame;
+  frame.glyph = glyph_for(state);
+  frame.light_taskbar = light_taskbar;
+  frame.level = 0.8f;      // a representative still: bars up, dots mid-pulse
+  frame.seconds = 0.3;
+  const std::vector<uint8_t> pixels = render_tray_art(frame, kIconSize);
+
+  // The taskbar colours of Windows 11's dark and light modes.
+  const int background = light_taskbar ? 243 : 32;
+
+  BITMAPINFO info = top_down_info(24);
   const size_t stride = ((kIconSize * 3 + 3) / 4) * 4;
   std::vector<uint8_t> bmp(stride * static_cast<size_t>(kIconSize), 0);
   for (int y = 0; y < kIconSize; ++y) {
     for (int x = 0; x < kIconSize; ++x) {
       const size_t source = (static_cast<size_t>(y) * kIconSize + x) * 4;
       const size_t target = static_cast<size_t>(y) * stride + static_cast<size_t>(x) * 3;
-      bmp[target + 0] = pixels.bgra[source + 0];
-      bmp[target + 1] = pixels.bgra[source + 1];
-      bmp[target + 2] = pixels.bgra[source + 2];
+      const int alpha = pixels[source + 3];
+      for (int c = 0; c < 3; ++c) {
+        bmp[target + c] = static_cast<uint8_t>(
+            (pixels[source + c] * alpha + background * (255 - alpha) + 127) / 255);
+      }
     }
   }
 
@@ -225,16 +144,17 @@ TrayIcon::~TrayIcon() {
 
 bool TrayIcon::create(HWND owner, const std::string& tooltip, std::string& err) {
   owner_ = owner;
+  light_taskbar_ = taskbar_is_light();
+  clock_origin_ms_ = GetTickCount64();
+  state_ = TrayState::Waiting;
+  tooltip_ = tooltip;
 
-  icons_[0] = make_icon(glyph_for(TrayState::Waiting));
-  icons_[1] = make_icon(glyph_for(TrayState::Recording));
-  icons_[2] = make_icon(glyph_for(TrayState::Working));
-  icons_[3] = make_icon(glyph_for(TrayState::Error));
-  for (HICON icon : icons_) {
-    if (icon == nullptr) {
-      err = "cannot build the tray icon";
-      return false;
-    }
+  TrayFrame frame;
+  frame.light_taskbar = light_taskbar_;
+  icon_ = make_icon(render_tray_art(frame, kIconSize));
+  if (icon_ == nullptr) {
+    err = "cannot build the tray icon";
+    return false;
   }
 
   ZeroMemory(&data_, sizeof(data_));
@@ -243,7 +163,7 @@ bool TrayIcon::create(HWND owner, const std::string& tooltip, std::string& err) 
   data_.uID = 1;
   data_.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
   data_.uCallbackMessage = kTrayCallbackMessage;
-  data_.hIcon = icons_[0];
+  data_.hIcon = icon_;
   wcsncpy(data_.szTip, widen(tooltip).c_str(), 63);
 
   if (!Shell_NotifyIconW(NIM_ADD, &data_)) {
@@ -261,14 +181,51 @@ bool TrayIcon::create(HWND owner, const std::string& tooltip, std::string& err) 
 }
 
 void TrayIcon::set_state(TrayState state, const std::string& tooltip) {
-  state_ = state;
-  if (!created_) return;
-  const int index = static_cast<int>(state);
-  if (index >= 0 && index <= 3 && icons_[index] != nullptr) {
-    data_.hIcon = icons_[index];
+  // The controller re-asserts the state on every timer tick in some paths;
+  // rebuilding an identical icon 10 times a second would be pure waste.
+  if (state == state_ && tooltip == tooltip_) return;
+  if (state != state_) {
+    // Each animation starts from its first frame, with the bars down.
+    clock_origin_ms_ = GetTickCount64();
+    level_ = 0.0f;
   }
+  state_ = state;
+  tooltip_ = tooltip;
   wcsncpy(data_.szTip, widen(tooltip).c_str(), 63);
+  redraw();
+}
+
+void TrayIcon::animate(float rms) {
+  if (!tray_glyph_is_animated(glyph_for(state_))) return;
+  // Rise fast, fall slowly: the bars jump with a syllable and settle back,
+  // which reads as "listening" rather than as flicker.
+  const float target = tray_level_from_rms(rms);
+  level_ += (target - level_) * (target > level_ ? 0.6f : 0.25f);
+  redraw();
+}
+
+void TrayIcon::refresh_theme() {
+  const bool light = taskbar_is_light();
+  if (light == light_taskbar_) return;
+  light_taskbar_ = light;
+  redraw();
+}
+
+void TrayIcon::redraw() {
+  if (!created_) return;
+  TrayFrame frame;
+  frame.glyph = glyph_for(state_);
+  frame.light_taskbar = light_taskbar_;
+  frame.level = level_;
+  frame.seconds = static_cast<double>(GetTickCount64() - clock_origin_ms_) / 1000.0;
+
+  HICON next = make_icon(render_tray_art(frame, kIconSize));
+  if (next == nullptr) return;  // keep showing the previous frame
+  data_.hIcon = next;
   Shell_NotifyIconW(NIM_MODIFY, &data_);
+  // The shell has its own copy now; the old handle can go.
+  if (icon_ != nullptr) DestroyIcon(icon_);
+  icon_ = next;
 }
 
 void TrayIcon::destroy() {
@@ -276,11 +233,9 @@ void TrayIcon::destroy() {
     Shell_NotifyIconW(NIM_DELETE, &data_);
     created_ = false;
   }
-  for (HICON& icon : icons_) {
-    if (icon != nullptr) {
-      DestroyIcon(icon);
-      icon = nullptr;
-    }
+  if (icon_ != nullptr) {
+    DestroyIcon(icon_);
+    icon_ = nullptr;
   }
 }
 
