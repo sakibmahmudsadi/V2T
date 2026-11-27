@@ -24,6 +24,7 @@ decode is the fallback when the stream yields nothing.
   `transcribe.dll` and its dependencies out of the Handy install (`HANDY_DIR=` overrides the
   path). Nothing runs without it.
 - Full verification, the single command: `bash tools/run_tests.sh` — nine suites, all must pass.
+  **Currently broken:** its golden file `handy-1794634700.wav` was deleted by Handy (see below).
 - Release build: `bash tools/build_release.sh` → `dist/V2T/`.
 
 ## Machine-local facts
@@ -31,8 +32,10 @@ decode is the fallback when the stream yields nothing.
 - Model: `C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf`.
   It is the default in `config.json` and in the tests.
 - Golden corpus: the user's own Handy recordings in `%APPDATA%/com.pais.handy/recordings/` plus the
-  transcripts Handy stored in `history.db`. Tests reference `handy-1794634700.wav` (earlier default
-  files were deleted).
+  transcripts Handy stored in `history.db`. **Handy prunes its recordings directory while running** —
+  several default test files, including `handy-1794634700.wav`, have vanished mid-session. Both
+  `tools/run_tests.sh` and `tools/ipc_test.py` still point at that deleted file, so those two suites
+  fail until the corpus is copied into a stable, git-ignored folder and the references updated.
 - PowerShell is not on PATH in the bash environment — use
   `/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` when a script needs it.
 - Git push works with the user's existing credentials. Branch is `main`; everything is pushed.
@@ -56,11 +59,69 @@ When someone says "it's not transcribing": read `logs/v2t.log` first, then run
 `python tools/mic_state.py` (mute state; `--unmute` fixes) and `python tools/mic_probe.py`
 (the actual signal level).
 
+## Resource footprint — measured, not guessed (2026-11-23)
+
+`tools/footprint_probe.py` drives the real worker over the pipe and samples CPU, RAM and threads.
+Results, on the user's Ryzen 9 7940H (8 cores / 16 threads):
+
+| Process / moment | Private RAM | Idle CPU | Threads |
+|---|---|---|---|
+| Controller, always-on | **2.3 MB** | 0.0 % | 5 |
+| Worker after model load | 1091 MB | 0.0 % | 7 |
+| After first decode (any length) | +210 MB once | — | 10 |
+| After a 20 min take | 1569 MB | — | — |
+
+- Idle CPU is **0.0 %** after load and after decode — the feared ggml thread-pool spin-wait does not
+  happen. There is nothing to optimize there.
+- Streaming throughput is **2.4× real-time**; `finalize` adds ~7 s constant. The earlier "~12×"
+  figure was finalize-only and wrong.
+- RAM growth is sub-linear, not the 2.8 MB/s first estimated.
+- The controller buffer is a `std::vector` that grows via `insert`; no `reserve`, so the cap
+  pre-allocates nothing. `buffer.clear()` after a take keeps capacity — `shrink_to_fit()` would give
+  the ~77 MB of a 20 min take back to the OS.
+
+**Conclusion: footprint is at its floor. The user explicitly decided to stop optimizing C and move
+to functionality.** Do not re-run the footprint investigation unless asked.
+
+## The take-length question — open decision, not implemented
+
+The 2-minute limit is **ours** (`max_buffer_seconds: 120` in config.json), not the engine's. The
+engine streamed a **20 min** take successfully (9274 chars, no truncation, 1.57 GB, 2.4× realtime)
+and returns `kErrInputTooLong` only beyond its own (untested) ceiling.
+
+- The bug: in `on_audio()` the cap sets `overflow = true` and drops audio, but **nothing reads
+  `overflow`** — past the cap, audio is lost silently.
+- Stepping the cap 2.5 → 6 → 10 → 20 min dynamically was discussed and rejected as unnecessary:
+  memory is already dynamic, so a stepped limit is behaviourally identical to a fixed 20 min cap.
+- Chunking was proposed by the user. Pushed back with the measured data: no engine limit exists up
+  to 20 min, chunking risks words cut at boundaries and lost context, and the simple fix is cheaper.
+  **The user has not yet approved a final decision** — this is the open item to confirm.
+
+A design was proposed (not approved): raise cap to 1200 s; on cap, auto-stop, transcribe and notify
+instead of dropping; `shrink_to_fit()` after each take; fix the test corpus; optional tray
+milestones at 5/10/15 min. Await the user's decision before implementing.
+
+## Silero VAD — explained, not implemented
+
+`transcribe.dll` already exports 17 VAD functions (`transcribe_vad_stream_feed`, `..._flush`,
+`..._run`, etc.), and the model is already on disk at
+`W:/TOOLS/portable app/Handy/resources/models/silero-vad-v6.2-F32.gguf` (1.2 MB, ggml F32).
+
+VAD is a small network that labels each ~30 ms audio slice speech vs silence/noise. Handy feeds only
+speech-labelled frames to Parakeet; V2T feeds everything. Feeding silence makes the decoder invent
+words or lose its place — that difference is the ~1.56 % corpus WER gap. Wiring VAD in would also
+skip decoding on silent takes. Two free extras later: auto-stop when speech ends, and end-of-speech
+detection. The user asked for an explanation; **do not implement until asked**.
+
 ## Scope and standing offers
 
 English only. Filler removal for uh / uhm / umm. No LLM post-processing, no speaker separation,
 no translation, no chunked long-form.
 
-The user has been offered, but has not requested: Silero VAD in the live stream (would close the
-last ~1.5 % corpus WER vs Handy; the VAD model is already on disk in Handy's install), autostart
-at login, and an installer. Do not build any of them unprompted.
+Offered but not requested: Silero VAD in the live stream, autostart at login, an installer,
+transcription history, voice commands ("new line"). Convenience and "D" items were deferred by the
+user. Do not build any of them unprompted.
+
+Also note: the Packet Tracer MCP server was removed from OpenCode's global config on 2026-11-23
+(`C:/Users/SADI/.config/opencode/opencode.jsonc`) at the user's request; that is an environment
+change, not part of this repo.
