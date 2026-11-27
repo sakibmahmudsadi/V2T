@@ -27,6 +27,14 @@ namespace win32 {
 constexpr UINT kTrayCallbackMessage = WM_APP + 40;
 constexpr UINT kTrayCommandQuit = 1001;
 
+// What one attempt to show the icon next to the clock achieved.
+enum class TrayPromotion {
+  Pending,     // Explorer has not recorded the icon yet; try again later
+  Promoted,    // done: the icon now sits on the taskbar, not in the overflow
+  UserChoice,  // the user has already chosen (shown or hidden); left alone
+  GaveUp,      // Explorer never recorded it, or the write failed; stop trying
+};
+
 enum class TrayState {
   Waiting,
   Recording,
@@ -62,6 +70,20 @@ class TrayIcon {
   // Re-reads the taskbar colour and redraws. Call on WM_SETTINGCHANGE.
   void refresh_theme();
 
+  // Adds the icon again: after Explorer restarted (the "TaskbarCreated"
+  // broadcast, a new taskbar knows nothing about the old one's icons), and
+  // after promotion, so Explorer re-reads where to place it.
+  void readd();
+
+  // Moves the icon out of the "^" overflow onto the taskbar, beside the
+  // language and network icons, once. Windows 11 keeps that choice per icon in
+  // HKCU\Control Panel\NotifyIconSettings\<id>\IsPromoted, the value its own
+  // Settings toggle writes. Explorer creates the <id> key a moment after the
+  // icon is added, so call this on a timer until it stops returning Pending.
+  // An existing IsPromoted value is the user's decision and is never
+  // overwritten, so hiding the icon in Settings sticks.
+  TrayPromotion promote_step();
+
   void destroy();
 
   TrayState state() const { return state_; }
@@ -79,6 +101,7 @@ class TrayIcon {
   std::string tooltip_;
   float level_ = 0.0f;  // smoothed 0..1 voice level for the bars
   uint64_t clock_origin_ms_ = 0;
+  int promote_attempts_ = 0;
 };
 
 }  // namespace win32

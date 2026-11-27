@@ -68,8 +68,10 @@ bool WorkerClient::start(const std::string& worker_path, const std::string& pipe
   std::vector<wchar_t> command_buffer(command.begin(), command.end());
   command_buffer.push_back(L'\0');
 
-  if (!CreateProcessW(nullptr, command_buffer.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr,
-                      &startup, &info)) {
+  // The worker is a console program; CREATE_NO_WINDOW keeps Windows from
+  // opening a console for it now that the controller has none to share.
+  if (!CreateProcessW(nullptr, command_buffer.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
+                      nullptr, nullptr, &startup, &info)) {
     CloseHandle(pipe);
     err = "cannot start the worker '" + worker_path + "' (Windows error " +
           std::to_string(GetLastError()) + ")";

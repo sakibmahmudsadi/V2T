@@ -164,8 +164,21 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for *Quit V2T*. Windows puts new tray icons in the overflow area — drag it onto the taskbar to
-pin it where you can always see it.
+Right-click it for *Quit V2T*. The first time a release build runs, it sets its icon to always show
+on the taskbar (next to the language and network icons) instead of in the `^` overflow. It does this
+once: hide it in Settings → Personalization → Taskbar → *Other system tray icons* and it stays hidden.
+
+**It starts with Windows.** A release build adds itself to your user's startup list (registry
+`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`, value `V2T`). There is no switch in the app:
+to stop it, open Task Manager → *Startup apps* → V2T → *Disable*. Moving the folder is fine — the next
+launch points the entry at the new place, and a *Disabled* choice survives that. Development builds
+(`build/`) never register and never change tray settings.
+
+**One copy at a time.** Starting V2T while it is already running does nothing (the log says
+"already running"), so autostart plus a double-click never gives two copies typing twice.
+
+V2T.exe is a Windows (GUI) program: no console window opens, at sign-in or from Explorer. The worker
+starts hidden too. Run from a terminal, `--help` and `--render-icon` still print there.
 
 Press **Right Ctrl + Right Alt**:
 
@@ -221,7 +234,8 @@ build/V2T.exe --render-icon mic.bmp                                  # write the
 bash tools/run_tests.sh
 ```
 
-Builds and runs everything:
+Builds and runs everything. **Quit V2T first** (tray icon → *Quit V2T*): the controller tests press
+the real hotkey, which a running V2T would act on, so they refuse to start while one is running.
 
 | Suite | What it proves |
 |---|---|
@@ -345,8 +359,10 @@ rm -rf build && bash tools/build_release.sh
 | Nothing is transcribed, "no sound from the microphone" | the input device is muted, muted in hardware, or the wrong device | `python tools/mic_state.py` shows the state, `python tools/mic_state.py --unmute` unmutes it, `python tools/mic_probe.py` shows the level. Set `microphone` in `config.json` to pick the device (e.g. `"Realtek"`) |
 | The button stays grey while you speak | the mic is muted or the wrong device | Windows → Settings → System → Sound → Input; check the level meter in the log |
 | Nothing is typed | the target window is elevated | `SendInput` cannot reach admin windows — use a normal window |
-| The app never starts | another instance is running | right-click the tray icon (or the mic button) to quit, or end `V2T.exe` in Task Manager |
-| The tray icon is hidden | Windows puts new icons in the overflow area | drag it from the `^` arrow onto the taskbar to pin it |
+| The app never starts | another copy is running (the log says "already running") | right-click the tray icon (or the mic button) to quit, or end `V2T.exe` in Task Manager |
+| The tray icon is hidden | you hid it, or Windows has not applied the setting | Settings → Personalization → Taskbar → *Other system tray icons* → V2T on, or drag it from the `^` arrow |
+| V2T starts at sign-in and you don't want it | it registers itself in the startup list | Task Manager → *Startup apps* → V2T → *Disable* |
+| The tests stop with "V2T is already running" | your own copy is running | quit it from the tray icon, run the tests, start it again |
 | The model reloads on every take | the worker is being restarted | check the log for `reusing the worker`; it should appear from the second take on |
 | `the model was idle; the worker exited` during a take | fixed — the timer must not fire while recording | rebuild and check the log |
 

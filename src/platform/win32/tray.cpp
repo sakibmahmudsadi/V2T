@@ -1,6 +1,8 @@
 #include "platform/win32/tray.h"
 
+#include <objbase.h>
 #include <shellapi.h>
+#include <shlobj.h>
 
 #include <algorithm>
 #include <cstring>
@@ -79,6 +81,31 @@ HICON make_icon(const std::vector<uint8_t>& bgra) {
   if (mask != nullptr) DeleteObject(mask);
   if (colour != nullptr) DeleteObject(colour);
   return icon;
+}
+
+// Explorer stores paths under known folders as "{folder GUID}\rest" (e.g.
+// Program Files); expand those so they compare with a real path.
+std::wstring expand_known_folder(const std::wstring& stored) {
+  if (stored.empty() || stored[0] != L'{') return stored;
+  const size_t close = stored.find(L'}');
+  if (close == std::wstring::npos) return stored;
+  CLSID folder;
+  if (FAILED(CLSIDFromString(stored.substr(0, close + 1).c_str(), &folder))) return stored;
+  PWSTR base = nullptr;
+  if (FAILED(SHGetKnownFolderPath(folder, 0, nullptr, &base))) return stored;
+  std::wstring expanded = std::wstring(base) + stored.substr(close + 1);
+  CoTaskMemFree(base);
+  return expanded;
+}
+
+std::wstring module_path() {
+  std::vector<wchar_t> buffer(MAX_PATH);
+  for (;;) {
+    const DWORD n = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
+    if (n == 0) return std::wstring();
+    if (n < buffer.size()) return std::wstring(buffer.data(), n);
+    buffer.resize(buffer.size() * 2);
+  }
 }
 
 }  // namespace
@@ -209,6 +236,74 @@ void TrayIcon::refresh_theme() {
   if (light == light_taskbar_) return;
   light_taskbar_ = light;
   redraw();
+}
+
+void TrayIcon::readd() {
+  if (!created_) return;
+  // Harmless when the icon is already gone (Explorer restarted); when it is
+  // still there, removing it first makes Explorer place it afresh, reading
+  // IsPromoted again.
+  Shell_NotifyIconW(NIM_DELETE, &data_);
+  Shell_NotifyIconW(NIM_ADD, &data_);
+  NOTIFYICONDATAW version = data_;
+  version.uVersion = NOTIFYICON_VERSION_4;
+  Shell_NotifyIconW(NIM_SETVERSION, &version);
+}
+
+TrayPromotion TrayIcon::promote_step() {
+  if (!created_) return TrayPromotion::Pending;
+  // ~10 s of 100 ms ticks; Explorer records a new icon well within that.
+  if (++promote_attempts_ > 100) return TrayPromotion::GaveUp;
+
+  const std::wstring self = module_path();
+  HKEY root = nullptr;
+  if (self.empty() ||
+      RegOpenKeyExW(HKEY_CURRENT_USER, L"Control Panel\\NotifyIconSettings", 0,
+                    KEY_ENUMERATE_SUB_KEYS, &root) != ERROR_SUCCESS) {
+    return TrayPromotion::Pending;
+  }
+
+  TrayPromotion result = TrayPromotion::Pending;
+  wchar_t name[256];
+  for (DWORD index = 0; result == TrayPromotion::Pending; ++index) {
+    DWORD name_length = 256;
+    if (RegEnumKeyExW(root, index, name, &name_length, nullptr, nullptr, nullptr, nullptr) !=
+        ERROR_SUCCESS) {
+      break;
+    }
+    HKEY entry = nullptr;
+    if (RegOpenKeyExW(root, name, 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &entry) != ERROR_SUCCESS) {
+      continue;
+    }
+
+    wchar_t path[1024] = {0};
+    DWORD path_size = sizeof(path) - sizeof(wchar_t);
+    DWORD uid = 0;
+    DWORD uid_size = sizeof(uid);
+    const bool ours =
+        RegGetValueW(entry, nullptr, L"ExecutablePath", RRF_RT_REG_SZ, nullptr, path,
+                     &path_size) == ERROR_SUCCESS &&
+        RegGetValueW(entry, nullptr, L"UID", RRF_RT_REG_DWORD, nullptr, &uid, &uid_size) ==
+            ERROR_SUCCESS &&
+        uid == data_.uID && _wcsicmp(expand_known_folder(path).c_str(), self.c_str()) == 0;
+    if (ours) {
+      DWORD promoted = 0;
+      DWORD promoted_size = sizeof(promoted);
+      if (RegGetValueW(entry, nullptr, L"IsPromoted", RRF_RT_REG_DWORD, nullptr, &promoted,
+                       &promoted_size) == ERROR_SUCCESS) {
+        result = TrayPromotion::UserChoice;
+      } else {
+        const DWORD one = 1;
+        result = RegSetValueExW(entry, L"IsPromoted", 0, REG_DWORD,
+                                reinterpret_cast<const BYTE*>(&one), sizeof(one)) == ERROR_SUCCESS
+                     ? TrayPromotion::Promoted
+                     : TrayPromotion::GaveUp;
+      }
+    }
+    RegCloseKey(entry);
+  }
+  RegCloseKey(root);
+  return result;
 }
 
 void TrayIcon::redraw() {
