@@ -14,10 +14,7 @@ Usage:
 """
 
 import argparse
-import glob
 import json
-import os
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
@@ -26,9 +23,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
 from corpus_check import DEFAULT_MODEL, word_error_rate  # noqa: E402
-
-RECORDINGS = Path(os.environ.get("APPDATA", "")) / "com.pais.handy" / "recordings"
-DATABASE = RECORDINGS.parent / "history.db"
+from snapshot_corpus import CORPUS, load_corpus  # noqa: E402
 
 
 def main() -> int:
@@ -38,14 +33,10 @@ def main() -> int:
     parser.add_argument("--frames", default="160,320,480,512,640,960")
     args = parser.parse_args()
 
-    if not DATABASE.exists():
-        sys.exit(f"error: {DATABASE} not found")
-    expectations = dict(sqlite3.connect(str(DATABASE)).execute(
-        "select file_name, transcription_text from transcription_history"))
-
-    files = [p for p in sorted(RECORDINGS.glob("*.wav")) if p.name in expectations]
+    expectations = load_corpus()
+    files = sorted(CORPUS / name for name in expectations)
     if not files:
-        sys.exit("error: no recordings with a stored transcript")
+        sys.exit("error: the corpus is empty — run python tools/snapshot_corpus.py")
 
     print(f"corpus: {len(files)} recordings\n")
     best = None

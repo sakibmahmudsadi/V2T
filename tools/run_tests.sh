@@ -9,6 +9,11 @@ export PATH="/c/mingw64/bin:$PATH"
 
 MODEL="${MODEL:-C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf}"
 
+# The single-file tests use one recording from corpus/, the stable snapshot of
+# Handy's recordings (Handy prunes its own folder; tools/snapshot_corpus.py).
+REFERENCE_WAV="$(python -c 'import sys; sys.path.insert(0, "tools"); from snapshot_corpus import reference_recording; print(reference_recording())')" \
+  || { echo "no corpus: run python tools/snapshot_corpus.py"; exit 1; }
+
 failures=0
 step() {
   local name="$1"; shift
@@ -38,7 +43,7 @@ step "controller hotkey" python tools/controller_test.py
 step "the model is released when idle" python tools/idle_unload_test.py --idle-seconds 5
 step "the mic button renders" python tools/icon_test.py
 step "offline audit (no networking DLL)" python tools/audit.py --model "$MODEL" \
-  --file "C:/Users/SADI/AppData/Roaming/com.pais.handy/recordings/handy-1794634700.wav"
+  --file "$REFERENCE_WAV"
 
 echo
 echo "=============================================================="

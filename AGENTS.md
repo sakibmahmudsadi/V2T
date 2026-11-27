@@ -104,6 +104,7 @@ build/V2TWorker.exe \
   --file "C:/Users/SADI/AppData/Roaming/com.pais.handy/recordings/handy-1794595283.wav"
 
 # golden-corpus regression against Handy's own transcripts
+python tools/snapshot_corpus.py   # once: copy Handy's recordings + transcripts into corpus/
 python tools/corpus_check.py
 
 # edge cases: malformed input must fail cleanly, never crash
@@ -113,8 +114,10 @@ python tools/edge_cases.py
 python tools/audit.py --model <gguf> --file <wav>
 ```
 
-`tools/corpus_check.py` compares our output with the transcripts Handy stored in
-`%APPDATA%/com.pais.handy/history.db` for the same recordings. It must stay at **≤ 5 % corpus
+`tools/corpus_check.py` compares our output with the transcripts Handy stored for the same
+recordings. It reads `corpus/` (git-ignored: WAVs + `transcripts.json`), a snapshot taken by
+`tools/snapshot_corpus.py`, because Handy prunes its own recordings folder while it runs —
+never point a test at `%APPDATA%/com.pais.handy/recordings` directly. It must stay at **≤ 5 % corpus
 word error rate**; a regression above that is a bug, not a rounding difference. It currently reads
 **0.00 %** — every recording matches Handy's transcript word for word.
 
@@ -172,6 +175,9 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
    "fix" accuracy by tuning `--frame`.
 6. **Test design.** Controller tests check mic-button *visibility* (`IsWindowVisible` — hidden
    windows are created once and reused) and wait on log content, not fixed sleeps.
+7. **Tests that named a file in Handy's folder.** Handy prunes
+   `%APPDATA%/com.pais.handy/recordings` while it runs; `handy-1794634700.wav` vanished and
+   broke two suites. Tests read the `corpus/` snapshot (`tools/snapshot_corpus.py`) instead.
 
 ## 8. Before calling any work done
 
