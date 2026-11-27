@@ -28,8 +28,8 @@ DEFAULT_MODEL = (
          "/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c"
          "/parakeet-unified-en-0.6b-Q8_0.gguf")
 )
-DEFAULT_FILE = Path(
-    "C:/Users/SADI/AppData/Roaming/com.pais.handy/recordings/handy-1794634700.wav")
+sys.path.insert(0, str(REPO / "tools"))
+from snapshot_corpus import reference_recording  # noqa: E402
 
 PIPE_ACCESS_DUPLEX = 0x00000003
 PIPE_TYPE_BYTE = 0x00000000
@@ -97,12 +97,12 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--worker", default=str(REPO / "build" / "V2TWorker.exe"))
     parser.add_argument("--model", default=str(DEFAULT_MODEL))
-    parser.add_argument("--file", default=str(DEFAULT_FILE))
+    parser.add_argument("--file", default="")
     args = parser.parse_args()
 
     worker = Path(args.worker)
     model = Path(args.model)
-    audio_file = Path(args.file)
+    audio_file = Path(args.file) if args.file else reference_recording()
     for path, label in ((worker, "worker"), (model, "model"), (audio_file, "audio file")):
         if not path.exists():
             sys.exit(f"error: {label} not found at {path}")

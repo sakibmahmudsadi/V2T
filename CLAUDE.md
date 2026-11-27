@@ -23,19 +23,19 @@ decode is the fallback when the stream yields nothing.
 - `engine/` is git-ignored. After a fresh clone, `bash tools/setup_engine.sh` copies
   `transcribe.dll` and its dependencies out of the Handy install (`HANDY_DIR=` overrides the
   path). Nothing runs without it.
-- Full verification, the single command: `bash tools/run_tests.sh` — nine suites, all must pass.
-  **Currently broken:** its golden file `handy-1794634700.wav` was deleted by Handy (see below).
+- Full verification, the single command: `bash tools/run_tests.sh` — nine suites, all must pass
+  (all nine passed on 2026-11-27 after the corpus fix).
 - Release build: `bash tools/build_release.sh` → `dist/V2T/`.
 
 ## Machine-local facts
 
 - Model: `C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c/parakeet-unified-en-0.6b-Q8_0.gguf`.
   It is the default in `config.json` and in the tests.
-- Golden corpus: the user's own Handy recordings in `%APPDATA%/com.pais.handy/recordings/` plus the
-  transcripts Handy stored in `history.db`. **Handy prunes its recordings directory while running** —
-  several default test files, including `handy-1794634700.wav`, have vanished mid-session. Both
-  `tools/run_tests.sh` and `tools/ipc_test.py` still point at that deleted file, so those two suites
-  fail until the corpus is copied into a stable, git-ignored folder and the references updated.
+- Golden corpus: `corpus/` (git-ignored), a snapshot of the user's Handy recordings plus the
+  transcripts from `history.db`, in `corpus/transcripts.json`. **Handy prunes its recordings
+  directory while running** (it ate `handy-1794634700.wav`), so tests never read it directly.
+  `python tools/snapshot_corpus.py` copies new recordings in and never deletes. As of 2026-11-27
+  it holds 5 recordings at 0.00 % WER; single-file tests use the longest (`handy-1795628019.wav`, 16 s).
 - PowerShell is not on PATH in the bash environment — use
   `/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` when a script needs it.
 - Git push works with the user's existing credentials. Branch is `main`; everything is pushed.

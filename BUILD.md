@@ -230,6 +230,7 @@ Builds and runs everything:
 Useful extras:
 
 ```bash
+python tools/snapshot_corpus.py # copy Handy's recordings + transcripts into corpus/
 python tools/frame_sweep.py     # how the stream frame size affects the accuracy
 python tools/corpus_check.py    # per-recording word error rate
 python tools/mic_state.py       # is the microphone muted / at zero volume?
@@ -250,9 +251,18 @@ The available devices are listed in the log at startup. If the microphone stops 
 muted input, an unplugged headset, a driver that hands out silence — V2T says so in the log and
 on the tray icon instead of quietly transcribing nothing.
 
-The golden corpus is the recordings in `%APPDATA%/com.pais.handy/recordings` with the
-transcripts Handy stored in `%APPDATA%/com.pais.handy/history.db`. If those are gone, the
-corpus check reports "no comparable transcripts" and skips.
+The golden corpus lives in `corpus/` (git-ignored — it is your own voice): WAV files plus
+`corpus/transcripts.json` with the transcripts Handy stored for them. It is a snapshot, because
+Handy prunes its own `%APPDATA%/com.pais.handy/recordings` folder while it runs and the tests
+used to break whenever a file they named vanished. Take or grow the snapshot with:
+
+```bash
+python tools/snapshot_corpus.py    # copies every Handy recording that has a transcript; never deletes
+```
+
+It is additive — re-run it to keep new recordings. On a fresh clone the corpus is empty and
+`tools/run_tests.sh` stops with "no corpus" until you run it. The single-file tests (IPC, audit)
+use the longest recording in the corpus.
 
 ---
 
@@ -358,6 +368,7 @@ cd V2T
 export PATH="/c/mingw64/bin:$PATH"
 bash tools/setup_engine.sh                       # needs the Handy install or a dist/V2T/engine copy
 cp config.example.json config.json              # then edit model_path
+python tools/snapshot_corpus.py                 # the golden corpus (needs Handy's recordings)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 bash tools/run_tests.sh

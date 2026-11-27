@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Golden-corpus regression check.
 
-Runs V2T's worker over the recordings Handy kept in
-%APPDATA%/com.pais.handy/recordings and compares the transcripts with the ones
-Handy stored in %APPDATA%/com.pais.handy/history.db.
+Runs V2T's worker over the recordings in corpus/ and compares the transcripts
+with the ones Handy stored for them. corpus/ is a snapshot of Handy's
+recordings and history.db (tools/snapshot_corpus.py), because Handy prunes its
+own recordings folder while it runs.
 
 The corpus is the user's own dictation, so it is both an accuracy check and a
 regression guard: if the word error rate climbs above the threshold, something
@@ -12,17 +13,19 @@ in the engine binding or the text rules broke.
 Usage:
     python tools/corpus_check.py [--worker build/V2TWorker.exe]
                                  [--model <gguf>] [--threshold 5.0]
+                                 [--corpus corpus]
 """
 
 import argparse
 import os
-import sqlite3
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-HANDY_ROAMING = Path(os.environ.get("APPDATA", "")) / "com.pais.handy"
+sys.path.insert(0, str(REPO / "tools"))
+
+from snapshot_corpus import CORPUS, load_corpus  # noqa: E402
 
 DEFAULT_MODEL = (
     Path(os.environ.get("USERPROFILE", "C:/Users/SADI"))
@@ -54,21 +57,6 @@ def word_error_rate(reference: str, hypothesis: str) -> float:
     return previous[len(hyp)] / len(ref) * 100.0
 
 
-def load_expectations() -> dict:
-    db_path = HANDY_ROAMING / "history.db"
-    if not db_path.exists():
-        sys.exit(f"error: Handy history database not found at {db_path}")
-
-    connection = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
-    try:
-        rows = connection.execute(
-            "select file_name, transcription_text from transcription_history"
-        ).fetchall()
-    finally:
-        connection.close()
-    return {name: text for name, text in rows}
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--worker", default=str(REPO / "build" / "V2TWorker.exe"))
@@ -77,7 +65,7 @@ def main() -> int:
                         help="maximum allowed corpus word error rate, in percent")
     parser.add_argument("--file-threshold", type=float, default=15.0,
                         help="maximum allowed word error rate for a single recording")
-    parser.add_argument("--recordings", default=str(HANDY_ROAMING / "recordings"))
+    parser.add_argument("--corpus", default=str(CORPUS))
     args = parser.parse_args()
 
     worker = Path(args.worker)
@@ -87,14 +75,11 @@ def main() -> int:
     if not model.exists():
         sys.exit(f"error: model not found at {model}")
 
-    recordings = Path(args.recordings)
-    if not recordings.is_dir():
-        sys.exit(f"error: recordings directory not found at {recordings}")
-
-    expectations = load_expectations()
-    wavs = sorted(recordings.glob("*.wav"))
+    recordings = Path(args.corpus)
+    expectations = load_corpus(recordings)
+    wavs = sorted(recordings / name for name in expectations)
     if not wavs:
-        sys.exit(f"error: no WAV files in {recordings}")
+        sys.exit(f"error: no recordings in {recordings} — run python tools/snapshot_corpus.py")
 
     print(f"worker  : {worker}")
     print(f"model   : {model}")
