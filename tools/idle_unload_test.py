@@ -22,7 +22,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
 
-from controller_test import key, press_combo, VK_RCONTROL, VK_RMENU  # noqa: E402
+from controller_test import (key, press_combo, refuse_if_v2t_running,  # noqa: E402
+                             VK_RCONTROL, VK_RMENU)
 
 kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 kernel32.CreateToolhelp32Snapshot.restype = ctypes.wintypes.HANDLE
@@ -69,6 +70,7 @@ def main() -> int:
     app = Path(args.app)
     if not app.exists():
         sys.exit(f"error: the controller is not built ({app})")
+    refuse_if_v2t_running()
 
     # A configuration with a short idle timeout, so the test does not take a
     # minute.

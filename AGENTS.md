@@ -158,6 +158,10 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
 - **Milestone 4 (done):** live streaming decode (primary path, batch fallback), the mic button,
   the tray icon (Handy-style monochrome glyphs from `src/core/tray_art.*`, theme-aware, animated
   while recording and decoding).
+- **Shell integration (2026-11-27):** no console window (GUI subsystem), one copy per session,
+  autostart via HKCU `Run` and the tray icon promoted onto the taskbar once — both only for release
+  builds (`src/platform/win32/autostart.*`, `TrayIcon::promote_step`). Tests refuse to run while
+  the user's V2T is running.
 - **Config file (`config.json`), README, BUILD.md (the rebuild guide).**
 - **Latest work:** the silent-microphone watchdog — see §7a and `CLAUDE.md`.
 

@@ -59,6 +59,10 @@ dist/V2T/V2T.exe
 
 Full build instructions, prerequisites and troubleshooting: **[BUILD.md](BUILD.md)**.
 
+After the first launch V2T **starts with Windows** (turn it off in Task Manager → *Startup apps*),
+shows its tray icon next to the language and network icons, and opens no console window. Only one
+copy runs at a time.
+
 `config.json` (next to the executable) holds the model path and the settings.
 `config.example.json` is the same file with placeholder paths, for other machines:
 
@@ -114,7 +118,7 @@ build/V2TWorker.exe --selftest
 ## Tests
 
 ```bash
-bash tools/run_tests.sh
+bash tools/run_tests.sh      # quit V2T first: the controller tests press the real hotkey
 ```
 
 | Suite | What it proves |

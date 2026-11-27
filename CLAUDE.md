@@ -118,7 +118,15 @@ detection. The user asked for an explanation; **do not implement until asked**.
 English only. Filler removal for uh / uhm / umm. No LLM post-processing, no speaker separation,
 no translation, no chunked long-form.
 
-Offered but not requested: Silero VAD in the live stream, autostart at login, an installer,
+Autostart at login was **requested and built on 2026-11-27**: release builds write HKCU `Run\V2T`
+on every launch (never `StartupApproved`, so a Task Manager "Disable" sticks); dev builds (`build/`
+next to `CMakeLists.txt`) never do. Same day: V2T.exe became a GUI-subsystem program (no console),
+the worker is spawned with `CREATE_NO_WINDOW`, a `Local\V2T.Controller.SingleInstance` mutex allows
+one copy, and the tray icon is promoted out of the overflow once via
+`HKCU\Control Panel\NotifyIconSettings\<id>\IsPromoted` (set only if absent — the user's choice
+wins). **`run_tests.sh` needs the user's V2T quit first**; the controller tests refuse otherwise.
+
+Offered but not requested: Silero VAD in the live stream, an installer,
 transcription history, voice commands ("new line"). Convenience and "D" items were deferred by the
 user. Do not build any of them unprompted.
 

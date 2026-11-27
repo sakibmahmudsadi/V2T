@@ -38,6 +38,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_library(ptwin32 STATIC
   src/platform/win32/audio.cpp
+  src/platform/win32/autostart.cpp
   src/platform/win32/hotkey.cpp
   src/platform/win32/mic_button.cpp
   src/platform/win32/mic_glyph.cpp
@@ -48,7 +49,7 @@ add_library(ptwin32 STATIC
 )
 target_include_directories(ptwin32 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(WIN32)
-  target_link_libraries(ptwin32 PUBLIC user32 gdi32 shell32 winmm dwmapi advapi32)
+  target_link_libraries(ptwin32 PUBLIC user32 gdi32 shell32 winmm dwmapi advapi32 ole32)
 endif()
 
 # ---------------------------------------------------------------------------
@@ -69,3 +70,7 @@ add_executable(V2T
 )
 target_include_directories(V2T PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(V2T PRIVATE ptwin32 ptcore)
+# A GUI-subsystem program: Windows opens no console window when it starts
+# (at login, or from Explorer). main() still works; --help and --render-icon
+# attach to the parent console when there is one.
+set_target_properties(V2T PROPERTIES WIN32_EXECUTABLE TRUE)

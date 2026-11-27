@@ -37,6 +37,7 @@
 #include "platform/win32/audio.h"
 #include "platform/win32/hotkey.h"
 #include "platform/win32/mic_button.h"
+#include "platform/win32/autostart.h"
 #include "platform/win32/paths.h"
 #include "platform/win32/tray.h"
 #include "platform/win32/typing.h"
@@ -56,6 +57,25 @@ constexpr UINT WM_APP_CANCEL = WM_APP + 5;
 bool file_exists(const std::string& path) {
   return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
+
+// V2T is a GUI-subsystem program, so it opens no console. When it is run from
+// a terminal (--help, --render-icon, a startup error) borrow that terminal for
+// stderr; a pipe the parent already gave us (the tests) is left as is.
+void attach_parent_console() {
+  const HANDLE current = GetStdHandle(STD_ERROR_HANDLE);
+  if (current != nullptr && current != INVALID_HANDLE_VALUE) return;
+  if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+    std::freopen("CONOUT$", "w", stderr);
+    std::freopen("CONOUT$", "w", stdout);
+  }
+}
+
+// Shell integration (autostart, tray placement) happens only for a real
+// install, never for the development build the tests drive.
+bool g_shell_integration = false;
+
+// Explorer broadcasts this after it restarts; the tray icon must be re-added.
+UINT g_taskbar_created = 0;
 
 enum class AppState { Idle, Recording, Decoding };
 
@@ -450,6 +470,11 @@ void type_result(const std::string& text) {
 }
 
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_param) {
+  if (g_taskbar_created != 0 && message == g_taskbar_created) {
+    PT_INFO("the taskbar was recreated; adding the tray icon again");
+    g_tray.readd();
+    return 0;
+  }
   switch (message) {
     case WM_APP_TOGGLE:
       if (g_shared.state == AppState::Idle) {
@@ -552,6 +577,28 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       // The tray's bars follow the voice while recording, its dots pulse
       // while decoding; in any other state this returns without drawing.
       g_tray.animate(g_input_level.load());
+
+      // Once per install: lift the icon out of the "^" overflow so the state
+      // is visible beside the language and network icons.
+      if (g_shell_integration) {
+        switch (g_tray.promote_step()) {
+          case pt::win32::TrayPromotion::Pending:
+            break;
+          case pt::win32::TrayPromotion::Promoted:
+            PT_INFO("tray icon set to always show on the taskbar");
+            g_tray.readd();  // so Explorer applies it now, not at next sign-in
+            g_shell_integration = false;
+            break;
+          case pt::win32::TrayPromotion::UserChoice:
+            g_shell_integration = false;  // shown or hidden by the user: theirs
+            break;
+          case pt::win32::TrayPromotion::GaveUp:
+            PT_INFO("could not set the tray icon to always show; "
+                    "pin it from the ^ overflow instead");
+            g_shell_integration = false;
+            break;
+        }
+      }
       return 0;
 
     case WM_SETTINGCHANGE:
@@ -572,6 +619,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
 }  // namespace
 
 int main(int argc, char** argv) {
+  attach_parent_console();
   const std::string exe_dir = pt::win32::exe_dir();
 
   // The config lives next to the executable; the development layout has it
@@ -652,6 +700,33 @@ int main(int argc, char** argv) {
   pt::log_set_file(log_path);
   pt::log_set_level(pt::LogLevel::Info);
   PT_INFO("V2T controller starting");
+
+  // One controller per sign-in session. With autostart, launching it by hand
+  // would otherwise give two keyboard hooks that both react to the hotkey and
+  // type the text twice. The handle lives until the process exits.
+  const HANDLE single_instance =
+      CreateMutexW(nullptr, FALSE, L"Local\\V2T.Controller.SingleInstance");
+  if (single_instance != nullptr && GetLastError() == ERROR_ALREADY_EXISTS) {
+    PT_INFO("V2T is already running; this copy exits");
+    std::fprintf(stderr, "V2T is already running (see its tray icon)\n");
+    return 0;
+  }
+
+  // Start with Windows. Task Manager > Startup apps turns it off; that choice
+  // lives in Explorer's StartupApproved key, which V2T never touches.
+  g_shell_integration = !pt::win32::is_development_build();
+  if (g_shell_integration) {
+    std::string outcome;
+    std::string autostart_error;
+    if (pt::win32::register_autostart(outcome, autostart_error)) {
+      PT_INFO("start with Windows: " + outcome);
+    } else {
+      PT_ERROR("cannot register to start with Windows: " + autostart_error);
+    }
+  } else {
+    PT_INFO("development build: not registering autostart or changing tray settings");
+  }
+  g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 
   // A hidden message window: the hotkey hook and the mic button talk to it.
   WNDCLASSEXW window_class;

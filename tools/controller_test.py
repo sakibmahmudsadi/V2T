@@ -105,6 +105,20 @@ def find_mic_button():
     return user32.IsWindowVisible(handle) != 0
 
 
+def refuse_if_v2t_running() -> None:
+    """Stop early when the user's own V2T is running.
+
+    The controller allows one copy per session, so the test's copy would exit
+    at once; and the test presses the real hotkey, which the user's copy would
+    act on (record, then type into whatever window has focus).
+    """
+    listing = subprocess.run(["tasklist", "/FI", "IMAGENAME eq V2T.exe", "/FO", "CSV", "/NH"],
+                             capture_output=True, text=True).stdout
+    if "V2T.exe" in listing:
+        sys.exit("error: V2T is already running — quit it first "
+                 "(right-click its tray icon > Quit V2T), then run the tests again")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", default=str(REPO / "build" / "V2T.exe"))
@@ -113,6 +127,7 @@ def main() -> int:
     app = Path(args.app)
     if not app.exists():
         sys.exit(f"error: the controller is not built ({app})")
+    refuse_if_v2t_running()
 
     log_paths = [app.parent / "logs" / "v2t.log", REPO / "logs" / "v2t.log"]
     for path in log_paths:
