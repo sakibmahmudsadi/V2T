@@ -48,7 +48,7 @@ quietly. Handy was ruled out (it was stopped and silence persisted), privacy set
 out, and the endpoint was unmuted with `tools/mic_state.py --unmute`.
 
 What the app does since commit `5b6479e`: lists the capture devices in the log at startup, turns
-the tray red with "no sound from the microphone" after 4 s of silence, and accepts a
+the tray icon's red "!" with "no sound from the microphone" after 4 s of silence, and accepts a
 `microphone` substring in `config.json` to pick a device (a disconnected Bluetooth headset is
 often also in the list).
 

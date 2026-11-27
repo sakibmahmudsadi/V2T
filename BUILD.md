@@ -154,9 +154,17 @@ dist/V2T/V2T.exe
 ```
 
 Nothing appears on screen while it is idle — that is the design. The **tray icon** is the one
-thing that is always there: grey while V2T waits for the hotkey, **green while it records**,
-amber while the model decodes, red on an error, with the tooltip telling you which. Right-click it
-for *Quit V2T*. Windows puts new tray icons in the overflow area — drag it onto the taskbar to
+thing that is always there. It is drawn in Handy's style — a flat glyph, white on a dark taskbar
+and black on a light one, following Windows' light/dark setting as it changes:
+
+| Glyph | Meaning |
+|---|---|
+| outlined microphone | waiting for the hotkey |
+| disc with **sound bars** | recording — the bars move with your voice; a flat row of dots means it hears nothing |
+| disc with three **pulsing dots** | the model is decoding |
+| microphone with a **red "!"** | an error — the tooltip says what |
+
+Right-click it for *Quit V2T*. Windows puts new tray icons in the overflow area — drag it onto the taskbar to
 pin it where you can always see it.
 
 Press **Right Ctrl + Right Alt**:
@@ -202,7 +210,7 @@ build/V2TWorker.exe --model "$MODEL" --file recording.wav --json     # machine r
 build/V2TWorker.exe --model "$MODEL" --file recording.wav --batch    # one-shot decode
 build/V2TWorker.exe --model "$MODEL" --file recording.wav --repeat 3 # three takes, one model
 build/V2TWorker.exe --selftest                                       # built-in checks
-build/V2T.exe --render-icon mic.bmp                                  # write the mic button
+build/V2T.exe --render-icon mic.bmp                                  # write the mic button + tray icons
 ```
 
 ---
@@ -276,6 +284,7 @@ src/core/            portable logic, no OS headers
   config.*           config.json
   ipc.*              the framed pipe protocol
   log.*              leveled logger
+  tray_art.*         the tray icon artwork, drawn from geometry (portable)
 src/engine/          the transcribe.dll C ABI binding — the only file that knows the engine exists
 src/platform/win32/  hotkey · audio (waveIn) · typing (SendInput) · mic button · tray icon
                     · the shared microphone glyph · worker client

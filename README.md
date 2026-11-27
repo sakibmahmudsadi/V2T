@@ -20,7 +20,7 @@ memory 60 seconds after each take.
 
 ```
 V2T.exe          the always-on process — 7 MB, no model, no microphone open
-  ├─ tray icon                     (grey waiting · green recording · amber working · red error)
+  ├─ tray icon                     (Handy-style glyph: mic · live sound bars · pulsing dots · red !)
   ├─ Right Ctrl+Right Alt hook      (WH_KEYBOARD_LL, right/left aware)
   ├─ microphone capture             (waveIn, 16 kHz mono, into a growing buffer)
   ├─ the mic button                 (one small button docked to the right edge)
@@ -39,7 +39,7 @@ V2TWorker.exe    the model host — 1.05 GB while it holds the model
   whether the app is hearing you. Click it (or press the hotkey again) to stop; `Esc` cancels.
   Nothing is visible while the app is idle.
 - If the microphone ever goes silent (muted, unplugged, wrong device), V2T **says so** — in the
-  log, in the tray tooltip, and with a red tray icon — instead of quietly transcribing nothing.
+  log, in the tray tooltip, and with a red "!" on the tray icon — instead of quietly transcribing nothing.
   `tools/mic_state.py` shows the input device's mute state, `tools/mic_probe.py` shows the level.
 - **The model is loaded once and reused.** The worker keeps it between takes and exits 60 seconds
   after the last one, so the second take starts instantly instead of paying a fresh model load.

@@ -23,6 +23,7 @@ add_library(ptcore STATIC
   src/core/json.cpp
   src/core/log.cpp
   src/core/text.cpp
+  src/core/tray_art.cpp
   src/core/wav.cpp
   src/engine/transcribe_api.cpp
 )
@@ -47,7 +48,7 @@ add_library(ptwin32 STATIC
 )
 target_include_directories(ptwin32 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
 if(WIN32)
-  target_link_libraries(ptwin32 PUBLIC user32 gdi32 shell32 winmm dwmapi)
+  target_link_libraries(ptwin32 PUBLIC user32 gdi32 shell32 winmm dwmapi advapi32)
 endif()
 
 # ---------------------------------------------------------------------------

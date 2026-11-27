@@ -549,6 +549,14 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
           set_tray(pt::win32::TrayState::Recording, "V2T — recording");
         }
       }
+      // The tray's bars follow the voice while recording, its dots pulse
+      // while decoding; in any other state this returns without drawing.
+      g_tray.animate(g_input_level.load());
+      return 0;
+
+    case WM_SETTINGCHANGE:
+      // Light/dark mode switched: the tray glyph flips between black and white.
+      g_tray.refresh_theme();
       return 0;
 
     case WM_DESTROY:
@@ -592,25 +600,28 @@ int main(int argc, char** argv) {
       }
       std::fprintf(stderr, "wrote %s\n", output.c_str());
 
-      // The four tray icons, next to it.
+      // The four tray icons next to it, for a dark and a light taskbar.
       const pt::win32::TrayState states[] = {
           pt::win32::TrayState::Waiting, pt::win32::TrayState::Recording,
           pt::win32::TrayState::Working, pt::win32::TrayState::Error};
       const char* names[] = {"waiting", "recording", "working", "error"};
-      for (int t = 0; t < 4; ++t) {
-        const std::string path = output + "." + names[t] + ".bmp";
-        if (!pt::win32::render_tray_icon(path, states[t])) {
-          std::fprintf(stderr, "error: cannot write %s\n", path.c_str());
-          return 1;
+      for (int light = 0; light < 2; ++light) {
+        for (int t = 0; t < 4; ++t) {
+          const std::string path =
+              output + "." + names[t] + (light ? ".light" : "") + ".bmp";
+          if (!pt::win32::render_tray_icon(path, states[t], light != 0)) {
+            std::fprintf(stderr, "error: cannot write %s\n", path.c_str());
+            return 1;
+          }
+          std::fprintf(stderr, "wrote %s\n", path.c_str());
         }
-        std::fprintf(stderr, "wrote %s\n", path.c_str());
       }
       return 0;
     } else if (arg == "--help" || arg == "-h") {
       std::fprintf(stderr,
                    "V2T controller\n"
                    "  --config <path>    configuration file (default: config.json next to the exe)\n"
-                   "  --render-icon <bmp>  write the mic button to a bitmap and exit\n");
+                   "  --render-icon <bmp>  write the mic button and the tray icons to bitmaps and exit\n");
       return 0;
     }
   }

@@ -1,6 +1,7 @@
-// The microphone glyph, shared by the on-screen button and the tray icon.
+// The microphone glyph drawn on the on-screen mic button.
 //
-// One drawing routine, so the button and the tray icon always look the same.
+// The tray icon has its own artwork (core/tray_art), in Handy's flat
+// monochrome style; this one is the button's coloured state indicator.
 #pragma once
 
 #include <windows.h>
