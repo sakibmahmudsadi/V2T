@@ -37,6 +37,17 @@ double lower_arc(Vec p, Vec c, double radius, double half_width) {
   return std::min(left, right) - half_width;
 }
 
+// An arc on the right of c, spanning +-angle around the x axis, round ends.
+double right_arc(Vec p, Vec c, double radius, double angle, double half_width) {
+  if (std::fabs(std::atan2(p.y - c.y, p.x - c.x)) <= angle) {
+    return std::fabs(circle(p, c, radius)) - half_width;
+  }
+  const double ex = c.x + radius * std::cos(angle);
+  const double ey = radius * std::sin(angle);
+  return std::min(std::hypot(p.x - ex, p.y - (c.y + ey)), std::hypot(p.x - ex, p.y - (c.y - ey))) -
+         half_width;
+}
+
 // --- The glyphs. --------------------------------------------------------------
 
 constexpr double kStroke = 0.095;  // 3 px at 32 px, still 1.5 px at 16 px
@@ -49,6 +60,18 @@ double microphone(Vec p) {
   const double stem = capsule(p, {0.5, 0.67}, {0.5, 0.86}, half);
   const double base = capsule(p, {0.35, 0.86}, {0.65, 0.86}, half);
   return std::min(std::min(head, holder), std::min(stem, base));
+}
+
+// The V2T logo: a text cursor (I-beam) with two sound waves coming out of it —
+// your voice, typed where the cursor is.
+double logo(Vec p) {
+  const double half = kStroke / 2.0;
+  double d = capsule(p, {0.3, 0.2}, {0.3, 0.8}, half);           // the stem
+  d = std::min(d, capsule(p, {0.18, 0.17}, {0.42, 0.17}, half));  // top serif
+  d = std::min(d, capsule(p, {0.18, 0.83}, {0.42, 0.83}, half));  // bottom serif
+  d = std::min(d, right_arc(p, {0.3, 0.5}, 0.27, 0.8, half));     // inner wave
+  d = std::min(d, right_arc(p, {0.3, 0.5}, 0.47, 0.8, half));     // outer wave
+  return d;
 }
 
 constexpr Vec kCentre{0.5, 0.5};
@@ -139,7 +162,7 @@ std::vector<uint8_t> render_tray_art(const TrayFrame& frame, int size) {
       Pixel pixel;
       switch (frame.glyph) {
         case TrayGlyph::Waiting:
-          pixel.paint(ink, coverage(microphone(p), size));
+          pixel.paint(ink, coverage(logo(p), size));
           break;
         case TrayGlyph::Recording:
           pixel.paint(ink, coverage(recording(p, frame.level, frame.seconds), size));

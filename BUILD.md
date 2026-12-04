@@ -159,7 +159,7 @@ and black on a light one, following Windows' light/dark setting as it changes:
 
 | Glyph | Meaning |
 |---|---|
-| outlined microphone | waiting for the hotkey |
+| the V2T logo — a text cursor with sound waves | waiting for the hotkey |
 | disc with **sound bars** | recording — the bars move with your voice; a flat row of dots means it hears nothing |
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
