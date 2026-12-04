@@ -185,6 +185,13 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
 7. **Tests that named a file in Handy's folder.** Handy prunes
    `%APPDATA%/com.pais.handy/recordings` while it runs; `handy-1794634700.wav` vanished and
    broke two suites. Tests read the `corpus/` snapshot (`tools/snapshot_corpus.py`) instead.
+8. **Repeated last words (stale waveIn buffers).** The capture callback delivered
+   `dwBufferLength` instead of `dwBytesRecorded`. On stop, `waveInReset` hands back the
+   half-filled buffer and every queued one; their unrecorded part still held audio from the
+   previous turn round the 4 × 250 ms ring, so the last ~1 s of speech reached the model twice
+   and the final 2–4 words were typed twice. Always deliver `dwBytesRecorded`.
+   `V2T.exe --capture-check` (run by `controller_test.py`) fails if a buffer is delivered twice
+   or more audio arrives than was recorded.
 
 ## 8. Before calling any work done
 

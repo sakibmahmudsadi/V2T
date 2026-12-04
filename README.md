@@ -128,7 +128,7 @@ bash tools/run_tests.sh      # quit V2T first: the controller tests press the re
 | `tools/edge_cases.py` | 13 malformed inputs fail cleanly, no crashes |
 | `tools/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
 | `tools/silence_test.py` | the live stream does not hang on silence |
-| `tools/controller_test.py` | the hotkey shows and hides the mic button |
+| `tools/controller_test.py` | the hotkey shows and hides the mic button; stopping the mic replays no stale audio |
 | `tools/idle_unload_test.py` | the worker exits when the model goes idle |
 | `tools/audit.py` | neither binary links a networking DLL |
 | `tools/icon_test.py` | the mic button renders a real glyph |

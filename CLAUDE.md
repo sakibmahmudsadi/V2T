@@ -40,6 +40,18 @@ decode is the fallback when the stream yields nothing.
   `/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` when a script needs it.
 - Git push works with the user's existing credentials. Branch is `main`; everything is pushed.
 
+## Repeated last words — fixed 2026-12-04
+
+The user saw the final 2–4 words of a take typed twice ("…at the last log at the last log").
+Cause: `AudioCapture::callback` delivered `dwBufferLength` instead of `dwBytesRecorded`, so on stop
+the stale contents of the queued 250 ms buffers (the last ~1 s of speech) were fed again. Proven
+before the fix with `V2T.exe --capture-check` (2.50 s delivered in 1.9 s, 3 buffers twice) and after
+(1.60 s in 1.6 s, none). `controller_test.py` runs the check. `build_release.sh` now refuses to run
+while V2T is running — it once half-deleted `dist/V2T` under the running copy.
+
+To quit the user's V2T from a script, post `WM_CLOSE` to the `V2TController` window; a plain
+`taskkill` can hit the mic button window instead and leave the app running.
+
 ## The microphone lesson (2026-11-16)
 
 The user reported "nothing is transcribing". The cause: the Windows input endpoint was **muted**
