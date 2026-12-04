@@ -4,7 +4,7 @@
 // tray: a flat glyph, white on a dark taskbar and black on a light one, with a
 // different glyph per state —
 //
-//   waiting    an outlined microphone        the app is up, waiting for the hotkey
+//   waiting    the V2T logo (cursor + waves) the app is up, waiting for the hotkey
 //   recording  sound bars in a disc          listening; the bars follow your voice
 //   working    three pulsing dots in a disc  the model is decoding
 //   error      the microphone with a red "!" something went wrong (the tooltip says what)

@@ -3,7 +3,7 @@
 // The style follows Handy's tray: a flat one-colour glyph that is white on a
 // dark taskbar and black on a light one, with a different glyph per state —
 //
-//   waiting    an outlined microphone
+//   waiting    the V2T logo: a text cursor with sound waves coming out of it
 //   recording  a solid disc with sound bars cut out of it; the bars follow
 //              your voice level, so a flat row of dots means "I hear nothing"
 //   working    a solid disc with three dots cut out of it that pulse in turn
