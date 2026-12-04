@@ -26,6 +26,7 @@ namespace win32 {
 // "Quit" entry in the context menu.
 constexpr UINT kTrayCallbackMessage = WM_APP + 40;
 constexpr UINT kTrayCommandQuit = 1001;
+constexpr UINT kTrayCommandHotkey = 1002;
 
 // What one attempt to show the icon next to the clock achieved.
 enum class TrayPromotion {

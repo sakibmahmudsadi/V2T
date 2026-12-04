@@ -163,7 +163,13 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
   builds (`src/platform/win32/autostart.*`, `TrayIcon::promote_step`). Tests refuse to run while
   the user's V2T is running.
 - **Config file (`config.json`), README, BUILD.md (the rebuild guide).**
-- **Latest work:** the silent-microphone watchdog — see §7a and `CLAUDE.md`.
+- **Hotkey dialog + memory trim (2026-12-04):** tray menu *Change hotkey…* opens
+  `src/platform/win32/hotkey_dialog.*`; while it is open the LL hook is in capture mode
+  (`HotkeyListener::begin_capture`) and swallows every key. Saving calls `set_combo` and
+  `set_config_hotkey` (rewrites only the `"hotkey"` array). After startup and after every take the
+  controller frees the audio buffer's capacity and calls `SetProcessWorkingSetSize(-1, -1)`:
+  idle private working set ~0.4 MB.
+- **Latest work:** see `CLAUDE.md`.
 
 ## 7a. Bugs that were real — do not reintroduce
 

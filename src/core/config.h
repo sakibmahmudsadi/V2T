@@ -60,4 +60,10 @@ bool load_config(const std::string& path, Config& config, std::string& err);
 // Writes a config file with the current values (used to create the first one).
 bool save_config(const std::string& path, const Config& config, std::string& err);
 
+// Changes only the "hotkey" entry of an existing config file and leaves every
+// other byte as it was (save_config would rewrite the file and lose keys it
+// does not know, such as "microphone"). Adds the entry if it is missing.
+bool set_config_hotkey(const std::string& path, const std::vector<std::string>& keys,
+                       std::string& err);
+
 }  // namespace pt

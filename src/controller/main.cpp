@@ -36,6 +36,7 @@
 #include "core/text.h"
 #include "platform/win32/audio.h"
 #include "platform/win32/hotkey.h"
+#include "platform/win32/hotkey_dialog.h"
 #include "platform/win32/mic_button.h"
 #include "platform/win32/autostart.h"
 #include "platform/win32/paths.h"
@@ -53,6 +54,7 @@ constexpr UINT WM_APP_STOP = WM_APP + 2;
 constexpr UINT WM_APP_QUIT = WM_APP + 3;
 constexpr UINT WM_APP_RESULT = WM_APP + 4;
 constexpr UINT WM_APP_CANCEL = WM_APP + 5;
+constexpr UINT WM_APP_TRIM = WM_APP + 6;
 
 bool file_exists(const std::string& path) {
   return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -111,6 +113,8 @@ pt::win32::HotkeyListener g_hotkey;
 pt::win32::AudioCapture g_audio;
 pt::win32::MicButton g_mic;
 pt::win32::TrayIcon g_tray;
+pt::win32::HotkeyDialog g_hotkey_dialog;
+std::string g_config_path;  // the file the "Change hotkey" dialog writes to
 pt::win32::WorkerClient g_worker;
 std::thread g_worker_thread;
 std::string g_pipe_name;
@@ -389,6 +393,62 @@ void set_tray(pt::win32::TrayState state, const std::string& tooltip) {
   g_tray.set_state(state, tooltip);
 }
 
+// Gives memory back to Windows between takes. The audio buffer is released
+// (clear() keeps its capacity: ~4 MB a minute of speech), and the working set
+// is trimmed so the always-on controller does not sit on pages it touched
+// once while recording or drawing. They fault back in cheaply when needed.
+void release_take_memory() {
+  {
+    std::lock_guard<std::mutex> lock(g_shared.mutex);
+    if (g_shared.state == AppState::Idle) {
+      std::vector<float>().swap(g_shared.buffer);
+      g_shared.sent = 0;
+    }
+  }
+  SetProcessWorkingSetSize(GetCurrentProcess(), static_cast<SIZE_T>(-1),
+                           static_cast<SIZE_T>(-1));
+}
+
+std::string describe_hotkey(const std::vector<std::string>& names) {
+  std::vector<uint16_t> codes;
+  for (const std::string& name : names) codes.push_back(pt::win32::key_code_from_name(name));
+  return pt::win32::describe_keys(codes);
+}
+
+// "Change hotkey..." in the tray menu: capture a new combination, then apply
+// it at once and write it to config.json.
+void open_hotkey_dialog() {
+  if (g_shared.state != AppState::Idle || g_hotkey_dialog.is_open()) return;
+
+  const bool opened = g_hotkey_dialog.open(
+      describe_hotkey(g_config.hotkey),
+      [](bool saved, const std::vector<uint16_t>& keys) {
+        g_hotkey.end_capture();
+        if (saved) {
+          std::vector<std::string> names;
+          for (uint16_t key : keys) names.push_back(pt::win32::key_name_from_code(key));
+          std::string error;
+          if (!g_hotkey.set_combo(names, error)) {
+            PT_ERROR("cannot use the new hotkey: " + error);
+          } else {
+            g_config.hotkey = names;
+            PT_INFO("hotkey changed to " + describe_hotkey(names));
+            if (!pt::set_config_hotkey(g_config_path, names, error)) {
+              PT_ERROR("the new hotkey works now but was not saved: " + error);
+            }
+          }
+        }
+        PostMessage(g_window, WM_APP_TRIM, 0, 0);
+      });
+  if (!opened) {
+    PT_ERROR("cannot open the hotkey window");
+    return;
+  }
+  // From here every key goes to the window, not to dictation or other apps.
+  g_hotkey.begin_capture([](const std::vector<uint16_t>& held, const std::vector<uint16_t>& peak,
+                            bool released) { g_hotkey_dialog.on_keys(held, peak, released); });
+}
+
 void apply_filler_rules(const std::string& raw, std::string& text) {
   text = raw;
   if (g_config.filler_removal) {
@@ -503,6 +563,8 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       g_shared.state = AppState::Idle;
       g_audio.stop();
       set_tray(pt::win32::TrayState::Waiting, "V2T — waiting for the hotkey");
+      // Once this handler has typed the text, give the take's memory back.
+      PostMessage(g_window, WM_APP_TRIM, 0, 0);
 
       if (!result->ok) {
         // Something went wrong (no microphone, no model, ...): say so on the
@@ -531,6 +593,11 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
         POINT point;
         GetCursorPos(&point);
         HMENU menu = CreatePopupMenu();
+        // Changing the hotkey mid-take would leave the take with no way to stop.
+        const UINT idle = g_shared.state == AppState::Idle ? MF_ENABLED : MF_GRAYED;
+        AppendMenuW(menu, MF_STRING | idle, pt::win32::kTrayCommandHotkey,
+                    L"Change hotkey...");
+        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
         AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
         SetForegroundWindow(hwnd);
         TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
@@ -544,7 +611,13 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
     case WM_COMMAND:
       if (LOWORD(w_param) == pt::win32::kTrayCommandQuit) {
         PostQuitMessage(0);
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandHotkey) {
+        open_hotkey_dialog();
       }
+      return 0;
+
+    case WM_APP_TRIM:
+      release_take_memory();
       return 0;
 
     case WM_TIMER:
@@ -729,6 +802,7 @@ int main(int argc, char** argv) {
 
   std::string config_error;
   pt::load_config(config_path, g_config, config_error);
+  g_config_path = config_path;
   if (!config_error.empty()) {
     std::fprintf(stderr, "note: %s\n", config_error.c_str());
   }
@@ -847,6 +921,8 @@ int main(int argc, char** argv) {
 
   // 10 Hz is plenty for the level meter and costs nothing.
   SetTimer(g_window, 1, 100, nullptr);
+  // Start-up touched pages that idle never needs again.
+  PostMessage(g_window, WM_APP_TRIM, 0, 0);
 
   g_pipe_name = "v2t-" + std::to_string(GetCurrentProcessId());
   g_worker_thread = std::thread(worker_thread_main);

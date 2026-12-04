@@ -147,4 +147,54 @@ bool save_config(const std::string& path, const Config& config, std::string& err
   return true;
 }
 
+bool set_config_hotkey(const std::string& path, const std::vector<std::string>& keys,
+                       std::string& err) {
+  bool ok = true;
+  std::string text = read_file(path, ok);
+  if (!ok) {
+    err = "cannot read " + path;
+    return false;
+  }
+
+  std::string array = "[";
+  for (size_t i = 0; i < keys.size(); ++i) {
+    if (i != 0) array += ", ";
+    array += json::quote(keys[i]);
+  }
+  array += "]";
+
+  // Key names never contain ']' or '"', so the array ends at the first ']'.
+  const size_t key = text.find("\"hotkey\"");
+  if (key != std::string::npos) {
+    const size_t colon = text.find(':', key);
+    const size_t open = colon == std::string::npos ? colon : text.find('[', colon);
+    const size_t close = open == std::string::npos ? open : text.find(']', open);
+    if (close == std::string::npos) {
+      err = "the \"hotkey\" entry in " + path + " is not an array";
+      return false;
+    }
+    text.replace(open, close - open + 1, array);
+  } else {
+    const size_t brace = text.find('{');
+    if (brace == std::string::npos) {
+      err = path + " is not a JSON object";
+      return false;
+    }
+    text.insert(brace + 1, "\n  \"hotkey\": " + array + ",");
+  }
+
+  // Never write a file the app could not read back.
+  std::string parse_error;
+  if (json::parse(text, parse_error) == nullptr) {
+    err = "the updated config would not parse: " + parse_error;
+    return false;
+  }
+  std::ofstream file(path, std::ios::binary | std::ios::trunc);
+  if (!file || !(file << text)) {
+    err = "cannot write " + path;
+    return false;
+  }
+  return true;
+}
+
 }  // namespace pt

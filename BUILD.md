@@ -16,7 +16,7 @@ An offline voice-typing tool for Windows:
   uploaded; the binaries contain no networking code at all.
 - It reuses the inference engine that ships with **Handy** (`transcribe.dll`, transcribe-cpp
   v0.4.0), so the words it produces are the same words Handy produces.
-- Two processes: a tiny always-on **controller** (~7 MB) and a **worker** that holds the
+- Two processes: a tiny always-on **controller** (~2 MB, under 1 MB in Task Manager when idle) and a **worker** that holds the
   model (~1 GB) and exits 60 seconds after your last take.
 
 Repository: <https://github.com/sakibmahmudsadi/V2T>
@@ -164,7 +164,16 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for *Quit V2T*. The first time a release build runs, it sets its icon to always show
+Right-click it for **Change hotkey…** and *Quit V2T*.
+
+**Change hotkey…** (available while V2T is idle) opens a small window. Press the 2 or 3 keys you
+want together and let go; the window shows them. The combination must include Ctrl, Alt or Win, or
+be made only of modifiers (e.g. Right Ctrl + Right Shift), so ordinary typing can never trigger it.
+**Enter** or *Save* keeps it, **Esc** or *Cancel* leaves the old one. While the window is open, key
+presses go to it only — they type nothing and start no take. The new hotkey works at once and is
+written to `config.json` (only the `hotkey` line changes). The window closes by itself after 60 s.
+
+The first time a release build runs, it sets its icon to always show
 on the taskbar (next to the language and network icons) instead of in the `^` overflow. It does this
 once: hide it in Settings → Personalization → Taskbar → *Other system tray icons* and it stays hidden.
 
@@ -197,7 +206,7 @@ Right-click the mic button quits the app.
 | `model_path` | absolute path to the Parakeet GGUF | your HF cache path |
 | `engine_dir` | folder holding `transcribe.dll` | `engine/` next to the exe |
 | `backend` | `cpu` or `vulkan` | `cpu` |
-| `hotkey` | keys that toggle dictation | `["rctrl", "ralt"]` |
+| `hotkey` | keys that toggle dictation (names: `rctrl lctrl ctrl ralt lalt alt rshift lshift shift lwin rwin`, `a`–`z`, `0`–`9`, `f1`–`f24`, `space tab enter insert delete home end pageup pagedown up down left right capslock menu pause scrolllock`; plain `ctrl`/`alt`/`shift` match either side) | `["rctrl", "ralt"]` |
 | `microphone` | substring of the capture device name (`""` = the system default) | `""` |
 | `cancel_key` | key that cancels the take | `esc` |
 | `model_unload_seconds` | when the worker releases the model | `60` |
@@ -355,7 +364,7 @@ rm -rf build && bash tools/build_release.sh
 | `cannot load engine DLL ... (Windows error 126)` | `engine/` is missing or incomplete | `bash tools/setup_engine.sh` |
 | `parakeet: failed to initialize CPU backend` | the engine was not asked to register backends | should not happen; check you rebuilt after the fix in `src/engine/transcribe_api.cpp` |
 | `no model_path in config.json` | the config is missing or empty | copy `config.example.json` to `config.json` and set `model_path` |
-| The mic button never appears | the hotkey is taken by another program | change `hotkey` in `config.json` (e.g. `["ralt","rshift"]`) |
+| The mic button never appears | the hotkey is taken by another program | right-click the tray icon → *Change hotkey…*, or edit `hotkey` in `config.json` (e.g. `["ralt","rshift"]`) |
 | Nothing is transcribed, "no sound from the microphone" | the input device is muted, muted in hardware, or the wrong device | `python tools/mic_state.py` shows the state, `python tools/mic_state.py --unmute` unmutes it, `python tools/mic_probe.py` shows the level. Set `microphone` in `config.json` to pick the device (e.g. `"Realtek"`) |
 | The button stays grey while you speak | the mic is muted or the wrong device | Windows → Settings → System → Sound → Input; check the level meter in the log |
 | Nothing is typed | the target window is elevated | `SendInput` cannot reach admin windows — use a normal window |
