@@ -213,6 +213,16 @@ def main() -> int:
         except subprocess.TimeoutExpired:
             process.kill()
 
+    # 6. stopping the microphone delivers only what was recorded. Stale
+    #    buffers replayed on stop made the last words of a take come out twice.
+    check = subprocess.run([str(app), "--capture-check"], capture_output=True, text=True,
+                           timeout=30)
+    clean = check.returncode == 0
+    detail = check.stderr.strip().splitlines()[0] if check.stderr.strip() else "no output"
+    print(f"  {'ok  ' if clean else 'FAIL'} stopping the microphone replays nothing ({detail})")
+    if not clean:
+        failures += 1
+
     print()
     if failures:
         print(f"FAILED: {failures} check(s)")

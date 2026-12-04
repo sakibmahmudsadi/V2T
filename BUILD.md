@@ -244,7 +244,7 @@ the real hotkey, which a running V2T would act on, so they refuse to start while
 | `tools/edge_cases.py` | 13 malformed inputs fail cleanly instead of crashing |
 | `tools/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
 | `tools/silence_test.py` | the live stream never hangs on silence |
-| `tools/controller_test.py` | the hotkey shows and hides the mic button, and the model is loaded only once |
+| `tools/controller_test.py` | the hotkey shows and hides the mic button, the model is loaded only once, and stopping the microphone replays no stale audio (`V2T.exe --capture-check`) |
 | `tools/idle_unload_test.py` | the worker exits when the model goes idle |
 | `tools/icon_test.py` | the mic button renders a real glyph |
 | `tools/audit.py` | neither binary links a networking DLL |
@@ -363,6 +363,8 @@ rm -rf build && bash tools/build_release.sh
 | The tray icon is hidden | you hid it, or Windows has not applied the setting | Settings → Personalization → Taskbar → *Other system tray icons* → V2T on, or drag it from the `^` arrow |
 | V2T starts at sign-in and you don't want it | it registers itself in the startup list | Task Manager → *Startup apps* → V2T → *Disable* |
 | The tests stop with "V2T is already running" | your own copy is running | quit it from the tray icon, run the tests, start it again |
+| `build_release.sh` stops with "V2T is running" | it would delete the folder the running copy lives in | quit V2T, rebuild, start `dist/V2T/V2T.exe` again |
+| The last few words of a take are typed twice | fixed 2026-12-04 — stopping the microphone replayed the last second of audio | rebuild; `build/V2T.exe --capture-check` must print PASS |
 | The model reloads on every take | the worker is being restarted | check the log for `reusing the worker`; it should appear from the second take on |
 | `the model was idle; the worker exited` during a take | fixed — the timer must not fire while recording | rebuild and check the log |
 

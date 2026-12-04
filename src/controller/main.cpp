@@ -616,6 +616,57 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
   return DefWindowProcW(hwnd, message, w_param, l_param);
 }
 
+// --capture-check: records from the real microphone for a moment, stops, and
+// checks that what arrived is exactly what was recorded. It guards the bug
+// where stopping replayed stale buffers: waveIn hands back every queued
+// buffer on stop, and delivering their full length instead of the bytes
+// actually recorded fed the last ~1 s of speech to the model twice (the
+// final words came out repeated).
+int capture_check() {
+  std::mutex mutex;
+  std::vector<std::vector<float>> chunks;
+  pt::win32::AudioCapture capture;
+  std::string error;
+  const ULONGLONG start = GetTickCount64();
+  if (!capture.start(
+          [&](const float* samples, size_t count) {
+            std::lock_guard<std::mutex> lock(mutex);
+            chunks.emplace_back(samples, samples + count);
+          },
+          g_config.microphone, error)) {
+    std::fprintf(stderr, "capture-check: cannot start the microphone: %s\n", error.c_str());
+    return 1;
+  }
+  Sleep(1600);  // stop mid-buffer, the way a real take ends
+  capture.stop();
+  const double elapsed_s = static_cast<double>(GetTickCount64() - start) / 1000.0;
+
+  size_t total = 0;
+  int repeated = 0;
+  for (size_t i = 0; i < chunks.size(); ++i) {
+    total += chunks[i].size();
+    // Digital silence repeats legitimately; only real sound can prove a replay.
+    bool silent = true;
+    for (float s : chunks[i]) silent = silent && s == 0.0f;
+    if (silent) continue;
+    for (size_t j = 0; j < i; ++j) {
+      if (chunks[j].size() == chunks[i].size() && chunks[j] == chunks[i]) {
+        ++repeated;
+        break;
+      }
+    }
+  }
+  const double delivered_s = static_cast<double>(total) / 16000.0;
+  std::fprintf(stderr,
+               "capture-check: %zu chunks, %.2f s delivered in %.2f s of recording, "
+               "%d chunk(s) delivered twice\n",
+               chunks.size(), delivered_s, elapsed_s, repeated);
+  // Delivered audio can never exceed the time spent recording.
+  const bool ok = repeated == 0 && delivered_s <= elapsed_s + 0.05;
+  std::fprintf(stderr, "capture-check: %s\n", ok ? "PASS" : "FAIL");
+  return ok ? 0 : 1;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -665,6 +716,8 @@ int main(int argc, char** argv) {
         }
       }
       return 0;
+    } else if (arg == "--capture-check") {
+      return capture_check();
     } else if (arg == "--help" || arg == "-h") {
       std::fprintf(stderr,
                    "V2T controller\n"

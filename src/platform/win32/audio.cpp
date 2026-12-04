@@ -157,7 +157,11 @@ void CALLBACK AudioCapture::callback(HWAVEIN wave_in, UINT message, UINT_PTR ins
   auto* capture = reinterpret_cast<AudioCapture*>(static_cast<uintptr_t>(instance));
   if (header == nullptr || capture == nullptr) return;
 
-  capture->deliver(header->lpData, header->dwBufferLength);
+  // dwBytesRecorded, never dwBufferLength: on stop, waveInReset returns the
+  // half-filled buffer and every queued one, and the unrecorded part of each
+  // still holds audio from its previous turn round the ring. Delivering the
+  // full length fed the last ~1 s of speech to the model twice.
+  capture->deliver(header->lpData, header->dwBytesRecorded);
 
   // Hand the buffer back so the driver fills it again — unless the capture is
   // being torn down, in which case the device must not be touched.
