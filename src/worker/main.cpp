@@ -15,6 +15,7 @@
 #include <string>
 #include <vector>
 
+#include "core/config.h"
 #include "core/ipc.h"
 #include "core/json.h"
 #include "core/log.h"
@@ -202,6 +203,30 @@ int selftest(const std::string& engine_dll) {
     check(kept == "the umbrella is here", "a filler inside a word is not removed");
     check(pt::append_trailing_space("hi") == "hi ", "trailing space is appended");
     check(pt::append_trailing_space("hi ") == "hi ", "trailing space is not doubled");
+  }
+
+  // --- Config: the hotkey dialog rewrites only "hotkey" ---------------------
+  {
+    char temp_dir[MAX_PATH];
+    GetTempPathA(MAX_PATH, temp_dir);
+    const std::string path = std::string(temp_dir) + "v2t-selftest-config.json";
+    const std::string before =
+        "{\n  \"model_path\": \"m.gguf\",\n  \"hotkey\": [\"rctrl\", \"ralt\"],\n"
+        "  \"microphone\": \"Realtek\"\n}\n";
+    FILE* file = std::fopen(path.c_str(), "wb");
+    if (file != nullptr) {
+      std::fwrite(before.data(), 1, before.size(), file);
+      std::fclose(file);
+    }
+    std::string err;
+    const bool saved = pt::set_config_hotkey(path, {"lctrl", "lwin", "space"}, err);
+    pt::Config config;
+    pt::load_config(path, config, err);
+    check(saved && config.hotkey == std::vector<std::string>({"lctrl", "lwin", "space"}),
+          "a new hotkey is written to config.json");
+    check(config.microphone == "Realtek" && config.model_path == "m.gguf",
+          "changing the hotkey keeps every other setting");
+    DeleteFileA(path.c_str());
   }
 
   // --- Engine ABI --------------------------------------------------------

@@ -95,6 +95,18 @@ Results, on the user's Ryzen 9 7940H (8 cores / 16 threads):
 **Conclusion: footprint is at its floor. The user explicitly decided to stop optimizing C and move
 to functionality.** Do not re-run the footprint investigation unless asked.
 
+**Update 2026-12-04 (the user asked):** the controller now gives memory back after startup and after
+each take — the audio buffer is swapped empty (capacity freed) and the working set is trimmed with
+`SetProcessWorkingSetSize(-1, -1)`. Task Manager's memory column went 5.5 MB → 0.4 MB idle, tasklist
+16 MB → 2 MB. Pages come back on demand when a take starts.
+
+## Change hotkey — built 2026-12-04
+
+Tray right-click → *Change hotkey…* (greyed unless idle). The dialog takes 2–3 keys pressed
+together; the combo must contain Ctrl/Alt/Win or be modifiers only. Enter saves, Esc cancels, 60 s
+idle cancels. During capture the LL hook returns 1 for every key. `controller_test.py` step 7 drives
+the whole flow with a temp config.
+
 ## The take-length question — open decision, not implemented
 
 The 2-minute limit is **ours** (`max_buffer_seconds: 120` in config.json), not the engine's. The

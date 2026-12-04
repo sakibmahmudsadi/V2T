@@ -119,6 +119,108 @@ def refuse_if_v2t_running() -> None:
                  "(right-click its tray icon > Quit V2T), then run the tests again")
 
 
+VK_RSHIFT = 0xA1
+WM_COMMAND = 0x0111
+BM_CLICK = 0x00F5
+TRAY_COMMAND_HOTKEY = 1002  # kTrayCommandHotkey in src/platform/win32/tray.h
+
+user32.FindWindowExW.restype = ctypes.wintypes.HWND
+user32.FindWindowExW.argtypes = [ctypes.wintypes.HWND, ctypes.wintypes.HWND,
+                                 ctypes.wintypes.LPCWSTR, ctypes.wintypes.LPCWSTR]
+user32.PostMessageW.argtypes = [ctypes.wintypes.HWND, ctypes.wintypes.UINT,
+                                ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM]
+user32.SendMessageW.argtypes = [ctypes.wintypes.HWND, ctypes.wintypes.UINT,
+                                ctypes.wintypes.WPARAM, ctypes.wintypes.LPARAM]
+user32.IsWindowEnabled.argtypes = [ctypes.wintypes.HWND]
+
+
+def wait_until(predicate, timeout=5.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def check_hotkey_dialog(app: Path, log_paths) -> int:
+    """Tray menu > Change hotkey: capture Right Ctrl + Right Shift, Save, use it.
+
+    Runs against a copy of config.json so the real one is never touched, and
+    checks that only "hotkey" changed in it.
+    """
+    import json
+    config = app.parent / "config_hotkey_test.json"
+    base = json.loads((REPO / "config.json").read_text(encoding="utf-8"))
+    base["microphone"] = base.get("microphone", "")
+    config.write_text(json.dumps(base, indent=2), encoding="utf-8")
+    failures = 0
+
+    def report(ok, what):
+        nonlocal failures
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+        if not ok:
+            failures += 1
+
+    for path in log_paths:  # the first run's lines must not satisfy the waits below
+        if path.exists():
+            path.unlink()
+    process = subprocess.Popen([str(app), "--config", str(config)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        started = wait_for_log(log_paths, "tray icon created", 10) and wait_until(
+            lambda: user32.FindWindowW("V2TController", None))
+        report(started, "a second run starts cleanly")
+        controller = user32.FindWindowW("V2TController", None)
+        user32.PostMessageW(controller, WM_COMMAND, TRAY_COMMAND_HOTKEY, 0)
+        dialog = None
+        if wait_until(lambda: user32.FindWindowW("V2THotkeyDialog", None)):
+            dialog = user32.FindWindowW("V2THotkeyDialog", None)
+        report(bool(dialog), "the menu opens the Change hotkey window")
+        if dialog:
+            key(VK_RCONTROL)
+            key(VK_RSHIFT)
+            time.sleep(0.1)
+            key(VK_RSHIFT, up=True)
+            key(VK_RCONTROL, up=True)
+            save = user32.FindWindowExW(dialog, None, "Button", "Save")
+            enabled = wait_until(lambda: save and user32.IsWindowEnabled(save), 3)
+            report(enabled, "pressing Right Ctrl + Right Shift offers it")
+            if enabled:
+                user32.SendMessageW(save, BM_CLICK, 0, 0)
+            changed = wait_for_log(log_paths, "hotkey changed to Right Ctrl + Right Shift", 5)
+            report(changed, "Save applies the new hotkey")
+            saved = json.loads(config.read_text(encoding="utf-8"))
+            others_kept = all(saved.get(k) == v for k, v in base.items() if k != "hotkey")
+            report(saved.get("hotkey") == ["rctrl", "rshift"] and others_kept,
+                   "config.json gets the new hotkey, every other setting unchanged")
+
+            press_combo()  # the old Right Ctrl + Right Alt must do nothing now
+            report(not wait_until(find_mic_button, 1.5), "the old hotkey no longer starts a take")
+            key(VK_RCONTROL)
+            key(VK_RSHIFT)
+            time.sleep(0.05)
+            key(VK_RSHIFT, up=True)
+            key(VK_RCONTROL, up=True)
+            report(wait_until(find_mic_button, 5), "the new hotkey starts a take")
+            time.sleep(0.8)
+            key(VK_RCONTROL)
+            key(VK_RSHIFT)
+            time.sleep(0.05)
+            key(VK_RSHIFT, up=True)
+            key(VK_RCONTROL, up=True)
+            wait_until(lambda: not find_mic_button(), 10)
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        if config.exists():
+            config.unlink()
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", default=str(REPO / "build" / "V2T.exe"))
@@ -222,6 +324,9 @@ def main() -> int:
     print(f"  {'ok  ' if clean else 'FAIL'} stopping the microphone replays nothing ({detail})")
     if not clean:
         failures += 1
+
+    # 7. the tray menu's Change hotkey window records, saves and applies a new combo
+    failures += check_hotkey_dialog(app, log_paths)
 
     print()
     if failures:
