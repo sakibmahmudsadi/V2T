@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="V2T logo">
+  <title>V2T</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4F46E5"/>
+      <stop offset="1" stop-color="#0EA5A4"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- the glyph from src/core/tray_art.cpp logo(), unit square mapped to 14..114 -->
+  <g transform="translate(14 14)" fill="none" stroke="#fff" stroke-width="9.5">
+    <g stroke-linecap="round">
+      <line x1="30" y1="20" x2="30" y2="80"/>
+      <line x1="18" y1="17" x2="42" y2="17"/>
+      <line x1="18" y1="83" x2="42" y2="83"/>
+    </g>
+    <path d="M48.81 30.63 A27 27 0 0 1 48.81 69.37"/>
+    <path d="M62.74 16.28 A47 47 0 0 1 62.74 83.72"/>
+  </g>
+</svg>
