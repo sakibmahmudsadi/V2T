@@ -198,6 +198,11 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
    and the final 2–4 words were typed twice. Always deliver `dwBytesRecorded`.
    `V2T.exe --capture-check` (run by `controller_test.py`) fails if a buffer is delivered twice
    or more audio arrives than was recorded.
+9. **Hotkey needed two presses (hook on a busy thread).** The keyboard hook shared the UI thread,
+   which blocks 0.2–0.5 s in `waveInOpen`; key events waited on it, a release could be dropped,
+   and the next press was ignored. The hook lives on its own thread and must stay there: never
+   do work in the hook or its callbacks (they only post messages), and decide the combo from
+   `GetAsyncKeyState`, not from remembered key state. `tools/hotkey_stress.py` checks both.
 
 ## 8. Before calling any work done
 

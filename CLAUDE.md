@@ -23,8 +23,8 @@ decode is the fallback when the stream yields nothing.
 - `engine/` is git-ignored. After a fresh clone, `bash tools/setup_engine.sh` copies
   `transcribe.dll` and its dependencies out of the Handy install (`HANDY_DIR=` overrides the
   path). Nothing runs without it.
-- Full verification, the single command: `bash tools/run_tests.sh` — nine suites, all must pass
-  (all nine passed on 2026-11-27 after the corpus fix).
+- Full verification, the single command: `bash tools/run_tests.sh` — ten suites, all must pass
+  (all ten passed on 2026-12-06 after the hotkey-thread fix).
 - Release build: `bash tools/build_release.sh` → `dist/V2T/`.
 
 ## Machine-local facts
@@ -48,6 +48,17 @@ the stale contents of the queued 250 ms buffers (the last ~1 s of speech) were f
 before the fix with `V2T.exe --capture-check` (2.50 s delivered in 1.9 s, 3 buffers twice) and after
 (1.60 s in 1.6 s, none). `controller_test.py` runs the check. `build_release.sh` now refuses to run
 while V2T is running — it once half-deleted `dist/V2T` under the running copy.
+
+## Hotkey needed two presses — fixed 2026-12-06
+
+The user sometimes had to press the hotkey twice, to start or to stop a take. Cause: the
+`WH_KEYBOARD_LL` hook ran on the UI thread, which blocks in `waveInOpen` for **220–480 ms** on the
+user's Realtek array (measured). Every key event on the system waited for V2T meanwhile; past the
+system's hook timeout Windows drops the event for the hook, a key *release* was missed, the stored
+"combo is down" state went stale, and the next press was taken for auto-repeat. Fix: the hook has
+its own thread that only reads keys (`HotkeyListener::thread_main`), and the combo check reads
+`GetAsyncKeyState` for the other keys instead of trusting remembered state. `tools/hotkey_stress.py`
+installs a second LL hook and measures how long V2T holds key events up: 172 ms before, 0 ms after.
 
 To quit the user's V2T from a script, post `WM_CLOSE` to the `V2TController` window; a plain
 `taskkill` can hit the mic button window instead and leave the app running.

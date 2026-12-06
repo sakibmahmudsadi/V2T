@@ -55,6 +55,14 @@ constexpr UINT WM_APP_QUIT = WM_APP + 3;
 constexpr UINT WM_APP_RESULT = WM_APP + 4;
 constexpr UINT WM_APP_CANCEL = WM_APP + 5;
 constexpr UINT WM_APP_TRIM = WM_APP + 6;
+// Keys for the Change hotkey window, from the hook thread (lParam: CapturedKeys*).
+constexpr UINT WM_APP_HOTKEY_KEYS = WM_APP + 7;
+
+struct CapturedKeys {
+  std::vector<uint16_t> held;
+  std::vector<uint16_t> peak;
+  bool released = false;
+};
 
 bool file_exists(const std::string& path) {
   return GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES;
@@ -445,8 +453,14 @@ void open_hotkey_dialog() {
     return;
   }
   // From here every key goes to the window, not to dictation or other apps.
+  // The hook runs on its own thread; the window lives on this one.
   g_hotkey.begin_capture([](const std::vector<uint16_t>& held, const std::vector<uint16_t>& peak,
-                            bool released) { g_hotkey_dialog.on_keys(held, peak, released); });
+                            bool released) {
+    auto* keys = new CapturedKeys{held, peak, released};
+    if (!PostMessage(g_window, WM_APP_HOTKEY_KEYS, 0, reinterpret_cast<LPARAM>(keys))) {
+      delete keys;
+    }
+  });
 }
 
 void apply_filler_rules(const std::string& raw, std::string& text) {
@@ -619,6 +633,15 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
     case WM_APP_TRIM:
       release_take_memory();
       return 0;
+
+    case WM_APP_HOTKEY_KEYS: {
+      std::unique_ptr<CapturedKeys> keys(reinterpret_cast<CapturedKeys*>(l_param));
+      // A message posted just before the window closed is simply dropped.
+      if (keys != nullptr && g_hotkey_dialog.is_open()) {
+        g_hotkey_dialog.on_keys(keys->held, keys->peak, keys->released);
+      }
+      return 0;
+    }
 
     case WM_TIMER:
       if (g_shared.state == AppState::Recording) {
