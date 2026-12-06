@@ -254,6 +254,7 @@ the real hotkey, which a running V2T would act on, so they refuse to start while
 | `tools/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
 | `tools/silence_test.py` | the live stream never hangs on silence |
 | `tools/controller_test.py` | the hotkey shows and hides the mic button, the model is loaded only once, and stopping the microphone replays no stale audio (`V2T.exe --capture-check`) |
+| `tools/hotkey_stress.py` | every hotkey press starts or stops a take (many quick cycles), and V2T never holds up the keyboard for more than 100 ms |
 | `tools/idle_unload_test.py` | the worker exits when the model goes idle |
 | `tools/icon_test.py` | the mic button renders a real glyph |
 | `tools/audit.py` | neither binary links a networking DLL |
