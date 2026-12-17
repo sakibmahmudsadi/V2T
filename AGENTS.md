@@ -169,6 +169,8 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
   `set_config_hotkey` (rewrites only the `"hotkey"` array). After startup and after every take the
   controller frees the audio buffer's capacity and calls `SetProcessWorkingSetSize(-1, -1)`:
   idle private working set ~0.4 MB.
+- **Tray menu settings (2026-12-18):** "?" on bare questions, full stop switch, Word fixes window
+  (`src/platform/win32/words_dialog.*`), Type last text again. See `CLAUDE.md`.
 - **Latest work:** see `CLAUDE.md`.
 
 ## 7a. Bugs that were real — do not reintroduce

@@ -5,6 +5,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace pt {
@@ -36,6 +37,16 @@ struct Config {
   bool filler_removal = true;
   std::vector<std::string> filler_words;
 
+  // End the last sentence when the model left it bare: "?" for a question
+  // (question_marks), "." for anything else (full_stop).
+  bool question_marks = true;
+  bool full_stop = false;
+
+  // Words the model gets wrong, and what to type instead ("Jimini" ->
+  // "Gemini"). Whole words or phrases, case-insensitive. In config.json:
+  // "word_fixes": {"Jimini": "Gemini"}.
+  std::vector<std::pair<std::string, std::string>> word_fixes;
+
   // Append a space after the typed text.
   bool append_trailing_space = true;
 
@@ -60,10 +71,20 @@ bool load_config(const std::string& path, Config& config, std::string& err);
 // Writes a config file with the current values (used to create the first one).
 bool save_config(const std::string& path, const Config& config, std::string& err);
 
-// Changes only the "hotkey" entry of an existing config file and leaves every
-// other byte as it was (save_config would rewrite the file and lose keys it
-// does not know, such as "microphone"). Adds the entry if it is missing.
+// The functions below change one top-level entry of an existing config file
+// and leave every other byte as it was (save_config would rewrite the file and
+// lose keys it does not know, such as "microphone"). A missing entry is added.
+// The result is parsed before it is written: a file the app could not read
+// back is never written.
+bool set_config_entry(const std::string& path, const std::string& key,
+                      const std::string& json_value, std::string& err);
+
 bool set_config_hotkey(const std::string& path, const std::vector<std::string>& keys,
                        std::string& err);
+bool set_config_bool(const std::string& path, const std::string& key, bool value,
+                     std::string& err);
+bool set_config_word_fixes(const std::string& path,
+                           const std::vector<std::pair<std::string, std::string>>& fixes,
+                           std::string& err);
 
 }  // namespace pt

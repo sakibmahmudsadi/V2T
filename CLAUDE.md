@@ -23,8 +23,10 @@ decode is the fallback when the stream yields nothing.
 - `engine/` is git-ignored. After a fresh clone, `bash tools/setup_engine.sh` copies
   `transcribe.dll` and its dependencies out of the Handy install (`HANDY_DIR=` overrides the
   path). Nothing runs without it.
-- Full verification, the single command: `bash tools/run_tests.sh` — ten suites, all must pass
-  (all ten passed on 2026-12-06 after the hotkey-thread fix).
+- Full verification, the single command: `bash tools/run_tests.sh` — eleven suites, all must pass
+  (all eleven passed on 2026-12-18 after the tray-menu settings).
+- Release build: `bash tools/build_release.sh` keeps `dist/V2T/config.json` and `dist/V2T/logs/`
+  (the user's tray settings and word fixes live there) — a rebuild never resets them.
 - Release build: `bash tools/build_release.sh` → `dist/V2T/`.
 
 ## Machine-local facts
@@ -117,6 +119,19 @@ Tray right-click → *Change hotkey…* (greyed unless idle). The dialog takes 2
 together; the combo must contain Ctrl/Alt/Win or be modifiers only. Enter saves, Esc cancels, 60 s
 idle cancels. During capture the LL hook returns 1 for every key. `controller_test.py` step 7 drives
 the whole flow with a temp config.
+
+## Tray menu settings — built 2026-12-18
+
+The user asked for: "?" on questions, word fixes, and "type last text again", all changed from the
+tray like the hotkey. Menu: Type again: "…" · Add ? to questions (on) · End other sentences with a
+full stop (off) · Word fixes… · Change hotkey… · Quit. Text pipeline per take: fillers → tidy →
+`apply_word_fixes` → `punctuate_ending` → trailing space (`core/text.*`). The "?" rule only touches
+a last sentence the model left without punctuation (it punctuates the others itself): on the
+user's 244 logged takes it added 16 "?", 14 clearly right, 2 debatable ("where I can add …").
+"Type again" follows the foreground window with `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`
+(skipping the taskbar and V2T), hands the focus back after the menu, and types nothing if the
+window did not come back. Settings are written with `set_config_entry` (one top-level entry,
+nesting-aware). `--test-hooks` lets `tools/tray_menu_test.py` set the last text via WM_COPYDATA.
 
 ## The take-length question — open decision, not implemented
 

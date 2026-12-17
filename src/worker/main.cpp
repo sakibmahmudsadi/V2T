@@ -203,6 +203,45 @@ int selftest(const std::string& engine_dll) {
     check(kept == "the umbrella is here", "a filler inside a word is not removed");
     check(pt::append_trailing_space("hi") == "hi ", "trailing space is appended");
     check(pt::append_trailing_space("hi ") == "hi ", "trailing space is not doubled");
+
+    // The last sentence of a take is the one the model leaves bare. These are
+    // real takes from the user's log.
+    const auto end = [](const std::string& text) { return pt::punctuate_ending(text, true, false); };
+    check(end("What optimizations should we make") == "What optimizations should we make?" &&
+              end("Does it make the app heavy") == "Does it make the app heavy?" &&
+              end("Why we are not using a local model") == "Why we are not using a local model?" &&
+              end("Is the build ready") == "Is the build ready?",
+          "a bare question gets a question mark");
+    check(end("How is the idea? Don't code, just talk to me") ==
+                  "How is the idea? Don't code, just talk to me" &&
+              end("Do one thing, remove the header") == "Do one thing, remove the header" &&
+              end("When I get home I will call") == "When I get home I will call" &&
+              end("What a day") == "What a day" && end("Can't wait") == "Can't wait",
+          "statements and commands get no question mark");
+    check(end("The page is ready. Should we ship it") == "The page is ready. Should we ship it?" &&
+              end("Should we ship it,") == "Should we ship it?",
+          "only the last sentence is judged; a dangling comma becomes the mark");
+    check(end("Is it done.") == "Is it done." && end("Really?") == "Really?" && end("") == "",
+          "text that already ends in punctuation is left alone");
+    check(pt::punctuate_ending("Ship it on Friday", true, true) == "Ship it on Friday." &&
+              pt::punctuate_ending("Can you ship it", false, true) == "Can you ship it." &&
+              pt::punctuate_ending("Can you ship it", false, false) == "Can you ship it",
+          "the full stop and the question mark switch on and off separately");
+
+    const std::vector<pt::WordFix> fixes = {{"jimini", "Gemini"}, {"google collab", "Colab"},
+                                            {"google", "Google"}, {"cloud", "Claude"},
+                                            {"basically", ""}};
+    check(pt::apply_word_fixes("AI subscription like Jimini Cloud", fixes) ==
+              "AI subscription like Gemini Claude",
+          "word fixes replace whole words, any case");
+    check(pt::apply_word_fixes("run it on Google Collab or google", fixes) ==
+              "run it on Colab or Google",
+          "the longest word fix wins");
+    check(pt::apply_word_fixes("cloudflare and icloud", fixes) == "cloudflare and icloud",
+          "a word fix never changes part of a word");
+    check(pt::tidy_whitespace(pt::apply_word_fixes("it is basically done", fixes)) ==
+              "it is done",
+          "an empty word fix drops the word");
   }
 
   // --- Config: the hotkey dialog rewrites only "hotkey" ---------------------
@@ -226,6 +265,25 @@ int selftest(const std::string& engine_dll) {
           "a new hotkey is written to config.json");
     check(config.microphone == "Realtek" && config.model_path == "m.gguf",
           "changing the hotkey keeps every other setting");
+
+    // The tray switches and the word fixes are written the same way; a user's
+    // word named like a setting must not be mistaken for it.
+    const bool wrote = pt::set_config_bool(path, "full_stop", true, err) &&
+                       pt::set_config_bool(path, "question_marks", false, err) &&
+                       pt::set_config_word_fixes(
+                           path, {{"hotkey", "hot key"}, {"say \"hi\"", "Hi"}}, err) &&
+                       pt::set_config_bool(path, "question_marks", true, err) &&
+                       pt::set_config_hotkey(path, {"rctrl", "ralt"}, err);
+    pt::load_config(path, config, err);
+    check(wrote && config.full_stop && config.question_marks &&
+              config.hotkey == std::vector<std::string>({"rctrl", "ralt"}) &&
+              config.word_fixes.size() == 2 && config.word_fixes[0].first == "hotkey" &&
+              config.word_fixes[1].first == "say \"hi\"" && config.microphone == "Realtek",
+          "tray settings and word fixes are saved, every other setting unchanged");
+    pt::set_config_word_fixes(path, {}, err);
+    pt::load_config(path, config, err);
+    check(config.word_fixes.empty() && config.microphone == "Realtek",
+          "removing the last word fix leaves a valid config");
     DeleteFileA(path.c_str());
   }
 

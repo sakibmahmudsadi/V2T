@@ -18,13 +18,25 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release > /dev/null
 cmake --build build > /dev/null
 
 DIST="$HERE/dist/V2T"
+# The user's settings (hotkey, word fixes, tray switches) and the log live in
+# the release folder; a rebuild must not wipe them.
+KEEP="$(mktemp -d)"
+[ -f "$DIST/config.json" ] && cp "$DIST/config.json" "$KEEP/"
+[ -d "$DIST/logs" ] && cp -r "$DIST/logs" "$KEEP/"
 rm -rf "$DIST"
 mkdir -p "$DIST/engine"
 
 cp build/V2T.exe "$DIST/"
 cp build/V2TWorker.exe "$DIST/"
 cp engine/*.dll "$DIST/engine/"
-cp config.json "$DIST/"
+if [ -f "$KEEP/config.json" ]; then
+  cp "$KEEP/config.json" "$DIST/"
+  echo "kept your config.json"
+else
+  cp config.json "$DIST/"
+fi
+[ -d "$KEEP/logs" ] && cp -r "$KEEP/logs" "$DIST/"
+rm -rf "$KEEP"
 cp config.example.json "$DIST/"
 cp README.md "$DIST/"
 

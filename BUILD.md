@@ -164,7 +164,18 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for **Change hotkey…** and *Quit V2T*.
+Right-click it for the menu:
+
+| Entry | What it does |
+|---|---|
+| **Type again: "…"** | types the last take's text again, into the window you were working in (the tray click takes the focus; V2T gives it back first, and types nothing if it cannot) |
+| **Add ? to questions** (on) | when the model leaves the last sentence bare, a question gets "?" — *why/what/how/where/who/which …*, *when is/do …*, or a helping verb with its subject: *can you, should we, does it, is the …* ("Do one thing …" stays a statement) |
+| **End other sentences with a full stop** (off) | the same bare last sentence gets "." when it is not a question |
+| **Word fixes…** | a list of words the model gets wrong and what to type instead (*Jimini → Gemini*); whole words, any case; an empty right side leaves the word out. Every Add/Remove is saved at once |
+| **Change hotkey…** | below |
+| **Quit V2T** | |
+
+Every switch is written to `config.json` at once (only its own line changes).
 
 **Change hotkey…** (available while V2T is idle) opens a small window. Press the 2 or 3 keys you
 want together and let go; the window shows them. The combination must include Ctrl, Alt or Win, or
@@ -212,6 +223,9 @@ Right-click the mic button quits the app.
 | `model_unload_seconds` | when the worker releases the model | `60` |
 | `max_buffer_seconds` | cap on the captured audio | `120` |
 | `filler_removal` | strip `uh uhm umm uhh uhhh ehh ehm ahm hmm hm mmm um ah eh` | `true` |
+| `question_marks` | "?" on a bare last sentence that is a question (tray menu) | `true` |
+| `full_stop` | "." on a bare last sentence that is not (tray menu) | `false` |
+| `word_fixes` | `{"Jimini": "Gemini"}` — words to replace (tray menu → Word fixes…) | `{}` |
 | `append_trailing_space` | add a space after the typed text | `true` |
 | `auto_submit` | send Enter after the text | `false` |
 | `mic_button_edge` | `right` or `left` | `right` |
@@ -254,6 +268,7 @@ the real hotkey, which a running V2T would act on, so they refuse to start while
 | `tools/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
 | `tools/silence_test.py` | the live stream never hangs on silence |
 | `tools/controller_test.py` | the hotkey shows and hides the mic button, the model is loaded only once, and stopping the microphone replays no stale audio (`V2T.exe --capture-check`) |
+| `tools/tray_menu_test.py` | the tray switches and Word fixes save to config.json, and "Type again" types into the window you were in |
 | `tools/hotkey_stress.py` | every hotkey press starts or stops a take (many quick cycles), and V2T never holds up the keyboard for more than 100 ms |
 | `tools/idle_unload_test.py` | the worker exits when the model goes idle |
 | `tools/icon_test.py` | the mic button renders a real glyph |
