@@ -31,6 +31,7 @@ constexpr UINT kTrayCommandWordFixes = 1003;
 constexpr UINT kTrayCommandQuestionMarks = 1004;
 constexpr UINT kTrayCommandFullStop = 1005;
 constexpr UINT kTrayCommandTypeAgain = 1006;
+constexpr UINT kTrayCommandSettings = 1007;
 
 // What one attempt to show the icon next to the clock achieved.
 enum class TrayPromotion {

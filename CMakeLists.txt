@@ -42,6 +42,7 @@ add_library(ptwin32 STATIC
   src/platform/win32/hotkey.cpp
   src/platform/win32/hotkey_dialog.cpp
   src/platform/win32/words_dialog.cpp
+  src/platform/win32/settings_dialog.cpp
   src/platform/win32/mic_button.cpp
   src/platform/win32/mic_glyph.cpp
   src/platform/win32/paths.cpp

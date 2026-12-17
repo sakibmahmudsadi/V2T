@@ -164,20 +164,20 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for the menu:
+Right-click it for **Settings…** and **Quit V2T**. *Settings…* opens one window with everything
+you can change:
 
-| Entry | What it does |
+| Part of the window | What it does |
 |---|---|
-| **Type again: "…"** | types the last take's text again, into the window you were working in (the tray click takes the focus; V2T gives it back first, and types nothing if it cannot) |
-| **Add ? to questions** (on) | when the model leaves the last sentence bare, a question gets "?" — *why/what/how/where/who/which …*, *when is/do …*, or a helping verb with its subject: *can you, should we, does it, is the …* ("Do one thing …" stays a statement) |
+| **Type again** (Last text) | types the last take's text again, into the window you were working in (the tray click takes the focus; V2T gives it back first, and types nothing if it cannot) |
+| **Add ? to questions** (on) | when the model leaves the last sentence bare, a question gets "?". Any part of it between commas counts, after openers like *hello, okay, so, and, but*: it must start with *why/what/how/where/who/which …*, *when is/do …*, or a helping verb with its subject: *can you, should we, does it, is the …* ("Hello, what is my name" gets one; "Do one thing …" stays a statement) |
 | **End other sentences with a full stop** (off) | the same bare last sentence gets "." when it is not a question |
-| **Word fixes…** | a list of words the model gets wrong and what to type instead (*Jimini → Gemini*); whole words, any case; an empty right side leaves the word out. Every Add/Remove is saved at once |
-| **Change hotkey…** | below |
-| **Quit V2T** | |
+| **Word fixes — Edit…** | a list of words the model gets wrong and what to type instead (*Jimini → Gemini*); whole words, any case; an empty right side leaves the word out. Every Add/Remove is saved at once |
+| **Hotkey — Change…** | below |
 
 Every switch is written to `config.json` at once (only its own line changes).
 
-**Change hotkey…** (available while V2T is idle) opens a small window. Press the 2 or 3 keys you
+**Change…** next to the hotkey (available while V2T is idle) opens a small window. Press the 2 or 3 keys you
 want together and let go; the window shows them. The combination must include Ctrl, Alt or Win, or
 be made only of modifiers (e.g. Right Ctrl + Right Shift), so ordinary typing can never trigger it.
 **Enter** or *Save* keeps it, **Esc** or *Cancel* leaves the old one. While the window is open, key

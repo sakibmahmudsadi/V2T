@@ -25,9 +25,10 @@
 - **Questions end with "?".** When the model leaves the last sentence bare, *"Does it make the app
   heavy"* becomes *"Does it make the app heavy?"*. A full stop for other sentences is one click away.
 - **Word fixes.** Teach it the words it gets wrong: *Jimini → Gemini*, *Google Collab → Colab*.
-- **Type it again.** Text landed in the wrong window? Tray menu → **Type again** puts it where you are.
-- **Your shortcut.** Right-click the tray icon → **Change hotkey…** and press the 2–3 keys you want.
-- **All from the tray.** Every setting above is a right-click away and saved at once.
+- **Type it again.** Text landed in the wrong window? **Type again** puts it where you are.
+- **Your shortcut.** Change the hotkey by pressing the 2–3 keys you want.
+- **One Settings window.** Right-click the tray icon → **Settings…**: hotkey, punctuation, word
+  fixes and Type again in one place, every change saved at once.
 - **Out of the way.** Starts with Windows, opens no window, and uses **under 1 MB** (Task Manager)
   while it waits. The model loads only when you speak and is released 60 seconds after your last take.
 
@@ -78,9 +79,9 @@ V2T → *Disable*. To quit, right-click the tray icon → *Quit V2T*.
 | `model_unload_seconds` | how long the model stays loaded after a take | `60` |
 | `max_buffer_seconds` | longest take, in seconds | `120` |
 | `filler_removal` | remove *uh / umm / …* | `true` |
-| `question_marks` | "?" when the last sentence is a bare question (also in the tray menu) | `true` |
-| `full_stop` | "." when it is a bare statement (also in the tray menu) | `false` |
-| `word_fixes` | words to replace, e.g. `{"Jimini": "Gemini"}` (tray menu → Word fixes…) | `{}` |
+| `question_marks` | "?" when the last sentence is a bare question (also in Settings) | `true` |
+| `full_stop` | "." when it is a bare statement (also in Settings) | `false` |
+| `word_fixes` | words to replace, e.g. `{"Jimini": "Gemini"}` (Settings → Word fixes) | `{}` |
 | `append_trailing_space` | add a space after the typed text | `true` |
 | `auto_submit` | press Enter after the text | `false` |
 | `mic_button_edge` | `right` or `left` | `right` |
