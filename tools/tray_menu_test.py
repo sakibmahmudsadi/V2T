@@ -10,8 +10,8 @@ touched) and clicks through the real windows:
      stop" switch and are saved, every other setting unchanged;
   2. Settings > Word fixes "Edit..." adds, updates and removes a word, and each
      change lands in config.json at once;
-  3. Settings > "Type again" types the last text into the window the user was
-     in, and nowhere else.
+  3. the tray menu's "Type again" types the last text into the window the user
+     was in, and nowhere else (Settings has no Type again: it is in the menu).
 
 Usage:
     python tools/tray_menu_test.py [--app build/V2T.exe]
@@ -251,23 +251,21 @@ def main() -> int:
             report(wait_until(lambda: not user32.FindWindowW("V2TWordFixes", None), 3),
                    "Close closes the window")
 
-        # 3. Type again
+        # 3. Type again (tray menu)
+        report(not button("Type again"), "Settings has no Type again (it is in the tray menu)")
+        user32.PostMessageW(settings, WM_CLOSE, 0, 0)
+        report(wait_until(lambda: not user32.FindWindowW("V2TSettings", None), 3),
+               "Close closes the Settings window")
         target = TargetWindow()
         in_front = target.bring_to_front()
         report(in_front, "a test window has the keyboard")
-        again = button("Type again")
-        report(not user32.IsWindowEnabled(again), "Type again is off before anything was typed")
         if in_front:
             text = "Hello again from V2T? "
             payload = text.encode("utf-8")
             data = COPYDATASTRUCT(0x5632544C, len(payload),
                                   ctypes.cast(ctypes.c_char_p(payload), ctypes.c_void_p).value)
             user32.SendMessageW(controller, WM_COPYDATA, 0, ctypes.addressof(data))
-            report(wait_until(lambda: user32.IsWindowEnabled(again), 2),
-                   "Type again turns on once there is a last text")
-            user32.SendMessageW(again, BM_CLICK, 0, 0)
-            report(wait_until(lambda: not user32.FindWindowW("V2TSettings", None), 3),
-                   "Type again closes the Settings window")
+            user32.PostMessageW(controller, WM_COMMAND, 1006, 0)  # the menu's Type again
             arrived = wait_until(lambda: get_text(target.handle) == text, 5)
             report(arrived, "\"Type last text again\" types it into the window you were in")
             if not arrived:

@@ -164,12 +164,12 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for **Type again: "…"** (the last take, typed again where you were working),
+Right-click it for **Type again: "…"** (the last take, typed again into the window you were
+working in: the tray click takes the focus, V2T gives it back first and types nothing if it cannot),
 **Settings…** and **Quit V2T**. *Settings…* opens one window with everything you can change:
 
 | Part of the window | What it does |
 |---|---|
-| **Type again** (Last text) | types the last take's text again, into the window you were working in (the tray click takes the focus; V2T gives it back first, and types nothing if it cannot) |
 | **Add ? to questions** (on) | when the model leaves the last sentence bare, a question gets "?". Any part of it between commas counts, after openers like *hello, okay, so, and, but*: it must start with *why/what/how/where/who/which …*, *when is/do …*, or a helping verb with its subject: *can you, should we, does it, is the …* ("Hello, what is my name" gets one; "Do one thing …" stays a statement) |
 | **End other sentences with a full stop** (off) | the same bare last sentence gets "." when it is not a question |
 | **Word fixes — Edit…** | a list of words the model gets wrong and what to type instead (*Jimini → Gemini*); whole words, any case; an empty right side leaves the word out. Every Add/Remove is saved at once |

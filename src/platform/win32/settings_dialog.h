@@ -1,7 +1,7 @@
 // The "Settings" window, opened from the tray menu.
 //
 // Everything the user can change in one place: the hotkey, the two
-// punctuation switches, the word fixes, and "Type again" for the last take.
+// punctuation switches and the word fixes. ("Type again" is in the tray menu.)
 // The window only shows state and reports clicks; the controller does the
 // work and calls refresh() when anything shown here changes.
 #pragma once
@@ -20,14 +20,12 @@ struct SettingsView {
   bool question_marks = true;
   bool full_stop = false;
   size_t word_fixes = 0;
-  std::string last_text;       // "" when nothing was typed yet
   bool idle = true;            // no take running
 };
 
 struct SettingsActions {
   std::function<void()> change_hotkey;
   std::function<void()> word_fixes;
-  std::function<void()> type_again;  // the window closes itself first
   std::function<void(bool)> set_question_marks;
   std::function<void(bool)> set_full_stop;
 };
@@ -55,8 +53,6 @@ class SettingsDialog {
   HWND questions_ = nullptr;
   HWND full_stop_ = nullptr;
   HWND words_label_ = nullptr;
-  HWND last_label_ = nullptr;
-  HWND again_button_ = nullptr;
   HFONT font_ = nullptr;
   HFONT heading_font_ = nullptr;
   HBRUSH background_ = nullptr;

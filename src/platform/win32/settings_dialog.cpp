@@ -6,13 +6,12 @@ namespace {
 
 constexpr wchar_t kClassName[] = L"V2TSettings";
 constexpr int kClientWidth = 460;
-constexpr int kClientHeight = 352;
+constexpr int kClientHeight = 290;
 
 constexpr int kHotkeyId = 201;
 constexpr int kQuestionsId = 202;
 constexpr int kFullStopId = 203;
 constexpr int kWordsId = 204;
-constexpr int kAgainId = 205;
 
 std::wstring widen(const std::string& value) {
   if (value.empty()) return std::wstring();
@@ -100,14 +99,7 @@ bool SettingsDialog::open(const SettingsView& view, SettingsActions actions) {
   make_control(window_, L"BUTTON", L"Edit...", WS_TABSTOP | BS_PUSHBUTTON, 330, 196, 110, 30,
                kWordsId, font_);
 
-  // Last text
-  make_control(window_, L"STATIC", L"Last text", SS_LEFT, 20, 238, 300, 20, 0, heading_font_);
-  last_label_ = make_control(window_, L"STATIC", L"", SS_LEFT | SS_ENDELLIPSIS | SS_NOPREFIX, 20,
-                             262, 300, 24, 0, font_);
-  again_button_ = make_control(window_, L"BUTTON", L"Type again", WS_TABSTOP | BS_PUSHBUTTON, 330,
-                               258, 110, 30, kAgainId, font_);
-
-  make_control(window_, L"BUTTON", L"Close", WS_TABSTOP | BS_DEFPUSHBUTTON, 330, 308, 110, 30,
+  make_control(window_, L"BUTTON", L"Close", WS_TABSTOP | BS_DEFPUSHBUTTON, 330, 246, 110, 30,
                IDCANCEL, font_);
 
   refresh(view);
@@ -128,12 +120,6 @@ void SettingsDialog::refresh(const SettingsView& view) {
       : view.word_fixes == 1 ? L"1 word"
                              : std::to_wstring(view.word_fixes) + L" words";
   SetWindowTextW(words_label_, words.c_str());
-
-  const std::wstring last = view.last_text.empty()
-                                ? std::wstring(L"Nothing typed yet")
-                                : L"“" + widen(view.last_text) + L"”";
-  SetWindowTextW(last_label_, last.c_str());
-  EnableWindow(again_button_, view.idle && !view.last_text.empty() ? TRUE : FALSE);
 }
 
 bool SettingsDialog::pre_translate(MSG* message) {
@@ -182,9 +168,6 @@ LRESULT CALLBACK SettingsDialog::window_proc(HWND hwnd, UINT message, WPARAM w_p
           break;
         case kWordsId:
           if (actions.word_fixes) actions.word_fixes();
-          break;
-        case kAgainId:
-          if (actions.type_again) actions.type_again();
           break;
         case kQuestionsId:
           if (actions.set_question_marks) {

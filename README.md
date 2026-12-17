@@ -27,8 +27,8 @@
 - **Word fixes.** Teach it the words it gets wrong: *Jimini → Gemini*, *Google Collab → Colab*.
 - **Type it again.** Text landed in the wrong window? **Type again** puts it where you are.
 - **Your shortcut.** Change the hotkey by pressing the 2–3 keys you want.
-- **One Settings window.** Right-click the tray icon → **Settings…**: hotkey, punctuation, word
-  fixes and Type again in one place, every change saved at once.
+- **One Settings window.** Right-click the tray icon → **Settings…**: hotkey, punctuation and word
+  fixes in one place, every change saved at once.
 - **Out of the way.** Starts with Windows, opens no window, and uses **under 1 MB** (Task Manager)
   while it waits. The model loads only when you speak and is released 60 seconds after your last take.
 
