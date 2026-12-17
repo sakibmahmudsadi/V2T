@@ -73,6 +73,10 @@ class TrayIcon {
   // it does nothing unless the current glyph is animated.
   void animate(float rms);
 
+  // Shows a Windows notification from the tray icon (a toast on Windows 10/11).
+  // Local only: the text goes to the shell, nowhere else.
+  void notify(const std::string& title, const std::string& text);
+
   // Re-reads the taskbar colour and redraws. Call on WM_SETTINGCHANGE.
   void refresh_theme();
 

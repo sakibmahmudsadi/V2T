@@ -77,7 +77,7 @@ V2T → *Disable*. To quit, right-click the tray icon → *Quit V2T*.
 | `microphone` | part of the input device's name; `""` = the Windows default | `""` |
 | `cancel_key` | cancels the current take | `esc` |
 | `model_unload_seconds` | how long the model stays loaded after a take | `60` |
-| `max_buffer_seconds` | longest take, in seconds | `120` |
+| `max_buffer_seconds` | longest take, in seconds (at most 1200 = 20 min); at the limit the take stops, is typed, and a notification says so | `1200` |
 | `filler_removal` | remove *uh / umm / …* | `true` |
 | `question_marks` | "?" when the last sentence is a bare question (also in Settings) | `true` |
 | `full_stop` | "." when it is a bare statement (also in Settings) | `false` |
@@ -129,7 +129,8 @@ Contributor notes are in [AGENTS.md](AGENTS.md).
 - English only.
 - The text is typed when you stop, not word by word while you speak.
 - Windows running as administrator cannot receive the typed text (a Windows rule for `SendInput`).
-- Takes are capped at `max_buffer_seconds` (2 minutes by default).
+- A take lasts up to 20 minutes (`max_buffer_seconds`). At the limit V2T stops, types what you
+  said and tells you; press the hotkey to go on.
 
 ## Credits
 

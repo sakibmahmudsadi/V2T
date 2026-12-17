@@ -169,7 +169,7 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
   `set_config_hotkey` (rewrites only the `"hotkey"` array). After startup and after every take the
   controller frees the audio buffer's capacity and calls `SetProcessWorkingSetSize(-1, -1)`:
   idle private working set ~0.4 MB.
-- **Settings window (2026-12-18):** the tray menu is Settings… and Quit only. Settings
+- **Settings window (2026-12-18):** the tray menu is Type again, Settings… and Quit. Settings
   (`settings_dialog.*`) holds the hotkey, "?" on bare questions, the full stop switch, Word fixes
   (`words_dialog.*`) and Type again. See `CLAUDE.md`.
 - **Latest work:** see `CLAUDE.md`.

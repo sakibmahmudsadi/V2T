@@ -4,7 +4,8 @@
 Runs the real controller against a copy of config.json (the real one is never
 touched) and clicks through the real windows:
 
-  0. right-clicking the tray icon shows exactly "Settings..." and "Quit V2T";
+  0. right-clicking the tray icon shows "Type again" (greyed: nothing typed
+     yet), "Settings..." and "Quit V2T", nothing else;
   1. in Settings, "Add ? to questions" and "End other sentences with a full
      stop" switch and are saved, every other setting unchanged;
   2. Settings > Word fixes "Edit..." adds, updates and removes a word, and each
@@ -55,6 +56,7 @@ user32.CreateWindowExW.argtypes = [wt.DWORD, wt.LPCWSTR, wt.LPCWSTR, wt.DWORD, c
                                    wt.HINSTANCE, wt.LPVOID]
 user32.GetForegroundWindow.restype = wt.HWND
 user32.GetMenuItemCount.argtypes = [ctypes.c_void_p]
+user32.GetMenuState.argtypes = [ctypes.c_void_p, wt.UINT, wt.UINT]
 user32.GetMenuStringW.argtypes = [ctypes.c_void_p, wt.UINT, wt.LPWSTR, ctypes.c_int, wt.UINT]
 user32.SetForegroundWindow.argtypes = [wt.HWND]
 
@@ -167,12 +169,15 @@ def main() -> int:
         report(started, "the controller starts")
         controller = user32.FindWindowW("V2TController", None)
 
-        # 0. the right-click menu: Settings and Quit, nothing else
+        # 0. the right-click menu: Type again, Settings and Quit, nothing else
         user32.PostMessageW(controller, TRAY_CALLBACK, 0, WM_RBUTTONUP)
         items = []
+        type_again_greyed = False
         if wait_until(lambda: user32.FindWindowW("#32768", None), 3):
             popup = user32.FindWindowW("#32768", None)
             menu = user32.SendMessageW(popup, MN_GETHMENU, 0, 0)
+            type_again_greyed = bool(
+                user32.GetMenuState(ctypes.c_void_p(menu), 1006, 0) & 0x1)  # MF_GRAYED
             for position in range(user32.GetMenuItemCount(ctypes.c_void_p(menu))):
                 name = ctypes.create_unicode_buffer(128)
                 user32.GetMenuStringW(ctypes.c_void_p(menu), position, name, 128, 0x400)
@@ -180,8 +185,8 @@ def main() -> int:
                     items.append(name.value)
             user32.PostMessageW(controller, WM_CANCELMODE, 0, 0)
             wait_until(lambda: not user32.FindWindowW("#32768", None), 3)
-        report(items == ["Settings...", "Quit V2T"],
-               f"the tray menu shows Settings and Quit only ({items})")
+        report(items == ["Type again", "Settings...", "Quit V2T"] and type_again_greyed,
+               f"the tray menu shows Type again (greyed), Settings and Quit ({items})")
 
         user32.PostMessageW(controller, WM_COMMAND, SETTINGS, 0)
         settings = wait_until(lambda: user32.FindWindowW("V2TSettings", None)) and \

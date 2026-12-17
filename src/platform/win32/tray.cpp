@@ -323,6 +323,20 @@ void TrayIcon::redraw() {
   icon_ = next;
 }
 
+void TrayIcon::notify(const std::string& title, const std::string& text) {
+  if (!created_) return;
+  // A copy: NIF_INFO left in data_ would show the notification again on
+  // every animation frame.
+  NOTIFYICONDATAW note = data_;
+  note.uFlags = NIF_INFO;
+  note.dwInfoFlags = NIIF_INFO;
+  wcsncpy(note.szInfoTitle, widen(title).c_str(), 63);
+  note.szInfoTitle[63] = L'\0';
+  wcsncpy(note.szInfo, widen(text).c_str(), 255);
+  note.szInfo[255] = L'\0';
+  Shell_NotifyIconW(NIM_MODIFY, &note);
+}
+
 void TrayIcon::destroy() {
   if (created_) {
     Shell_NotifyIconW(NIM_DELETE, &data_);

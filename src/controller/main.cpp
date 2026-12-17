@@ -64,6 +64,8 @@ constexpr ULONG_PTR kCopyDataLastText = 0x5632544C;  // 'V2TL'
 // Keys for the Change hotkey window, from the hook thread (lParam: CapturedKeys*).
 constexpr UINT WM_APP_HOTKEY_KEYS = WM_APP + 7;
 constexpr UINT WM_APP_REFRESH_SETTINGS = WM_APP + 8;
+// The take reached max_buffer_seconds (posted once by the audio thread).
+constexpr UINT WM_APP_TAKE_LIMIT = WM_APP + 9;
 
 struct CapturedKeys {
   std::vector<uint16_t> held;
@@ -167,14 +169,23 @@ void on_audio(const float* samples, size_t count) {
     g_last_voice_time = static_cast<double>(GetTickCount64());
   }
 
-  std::lock_guard<std::mutex> lock(g_shared.mutex);
-  const size_t cap = static_cast<size_t>(g_config.max_buffer_seconds) * 16000;
-  if (g_shared.buffer.size() + count > cap) {
-    g_shared.overflow = true;
-    return;
+  bool reached_limit = false;
+  {
+    std::lock_guard<std::mutex> lock(g_shared.mutex);
+    if (g_shared.overflow) return;  // the take is being stopped
+    const size_t cap = static_cast<size_t>(g_config.max_buffer_seconds) * 16000;
+    const size_t room = cap > g_shared.buffer.size() ? cap - g_shared.buffer.size() : 0;
+    const size_t take = count < room ? count : room;
+    g_shared.buffer.insert(g_shared.buffer.end(), samples, samples + take);
+    if (take < count || g_shared.buffer.size() >= cap) {
+      g_shared.overflow = true;
+      reached_limit = true;
+    }
   }
-  g_shared.buffer.insert(g_shared.buffer.end(), samples, samples + count);
   g_shared.cv.notify_all();
+  // Never drop speech silently: at the limit the take stops and is typed.
+  // (Posted, not done here: this is the audio thread.)
+  if (reached_limit) PostMessage(g_window, WM_APP_TAKE_LIMIT, 0, 0);
 }
 
 // ---------------------------------------------------------------------------
@@ -630,11 +641,30 @@ void open_settings() {
   }
 }
 
-// Right-click on the tray icon: Settings... and Quit, nothing else.
+// Right-click on the tray icon: Type again, Settings... and Quit.
 void show_tray_menu(HWND hwnd) {
   POINT point;
   GetCursorPos(&point);
   HMENU menu = CreatePopupMenu();
+
+  // "Type again" with a preview of the last take; greyed when there is
+  // nothing to type or a take is running.
+  const std::string last = pt::tidy_whitespace(g_last_text);
+  std::wstring label = L"Type again";
+  if (!last.empty()) {
+    std::wstring preview = widen(last);
+    if (preview.size() > 40) preview = preview.substr(0, 40) + L"\u2026";
+    std::wstring escaped;  // "&" would underline the next letter
+    for (wchar_t c : preview) {
+      if (c == L'&') escaped += L'&';
+      escaped += c;
+    }
+    label += L": \u201C" + escaped + L"\u201D";
+  }
+  const bool can_type = !last.empty() && g_shared.state == AppState::Idle;
+  AppendMenuW(menu, MF_STRING | (can_type ? 0 : MF_GRAYED), pt::win32::kTrayCommandTypeAgain,
+              label.c_str());
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandSettings, L"Settings...");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
@@ -735,6 +765,19 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
 
     case WM_APP_STOP:
       stop_dictation(false);
+      return 0;
+
+    case WM_APP_TAKE_LIMIT:
+      if (g_shared.state == AppState::Recording) {
+        const int minutes = g_config.max_buffer_seconds / 60;
+        const std::string limit = minutes >= 1 ? std::to_string(minutes) + "-minute"
+                                               : std::to_string(g_config.max_buffer_seconds) +
+                                                     "-second";
+        PT_INFO("the take reached the " + limit + " limit; stopping and typing it");
+        stop_dictation(false);
+        g_tray.notify("V2T stopped at the " + limit + " limit",
+                      "Everything up to now is being typed. Press the hotkey to go on.");
+      }
       return 0;
 
     case WM_APP_CANCEL:
