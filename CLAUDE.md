@@ -123,11 +123,17 @@ the whole flow with a temp config.
 ## Tray menu settings — built 2026-12-18
 
 The user asked for: "?" on questions, word fixes, and "type last text again", all changed from the
-tray like the hotkey. Menu: Type again: "…" · Add ? to questions (on) · End other sentences with a
-full stop (off) · Word fixes… · Change hotkey… · Quit. Text pipeline per take: fillers → tidy →
+tray like the hotkey. Then (same day) they asked for the menu to hold only **Settings… and Quit V2T**;
+everything else lives in one Settings window (`src/platform/win32/settings_dialog.*`): Hotkey
+Change… · Add ? to questions (on) · End other sentences with a full stop (off) · Word fixes Edit… ·
+Last text Type again (closes the window, hands the focus back, types). The window only shows
+state; the controller does the work and calls `refresh_settings()` on every change.
+"?" rule: any comma-separated part of the bare last sentence, after openers (hello, okay, so, and,
+but…), may carry the question — "Hello, what is my name" was the user's miss; on 250 logged takes
+it adds 22 "?", no new false positives. Text pipeline per take: fillers → tidy →
 `apply_word_fixes` → `punctuate_ending` → trailing space (`core/text.*`). The "?" rule only touches
 a last sentence the model left without punctuation (it punctuates the others itself): on the
-user's 244 logged takes it added 16 "?", 14 clearly right, 2 debatable ("where I can add …").
+user's 244 logged takes the first version added 16 "?", 14 clearly right, 2 debatable.
 "Type again" follows the foreground window with `SetWinEventHook(EVENT_SYSTEM_FOREGROUND)`
 (skipping the taskbar and V2T), hands the focus back after the menu, and types nothing if the
 window did not come back. Settings are written with `set_config_entry` (one top-level entry,

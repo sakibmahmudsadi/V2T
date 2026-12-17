@@ -35,7 +35,8 @@ std::string apply_word_fixes(const std::string& text, const std::vector<WordFix>
 // as a question gets "?" when `questions` is on; any other gets "." when
 // `full_stop` is on. Text that already ends in . ? ! : ; or ... is unchanged.
 //
-// A question is a sentence that starts with
+// A question is a sentence with a part (between commas) that starts, after
+// openers like hello / okay / so / and / but, with
 //   - why / what / how / where / who / whom / whose / which (not "what a ..."),
 //     or when followed by a helping verb ("when is", "when do"), or
 //   - a helping verb (is, can, should, does, ...) followed by its subject:

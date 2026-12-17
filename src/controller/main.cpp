@@ -42,6 +42,7 @@
 #include "platform/win32/paths.h"
 #include "platform/win32/tray.h"
 #include "platform/win32/typing.h"
+#include "platform/win32/settings_dialog.h"
 #include "platform/win32/words_dialog.h"
 #include "platform/win32/worker_client.h"
 
@@ -62,6 +63,7 @@ constexpr UINT_PTR kTypeAgainTimer = 2;
 constexpr ULONG_PTR kCopyDataLastText = 0x5632544C;  // 'V2TL'
 // Keys for the Change hotkey window, from the hook thread (lParam: CapturedKeys*).
 constexpr UINT WM_APP_HOTKEY_KEYS = WM_APP + 7;
+constexpr UINT WM_APP_REFRESH_SETTINGS = WM_APP + 8;
 
 struct CapturedKeys {
   std::vector<uint16_t> held;
@@ -129,6 +131,7 @@ pt::win32::TrayIcon g_tray;
 pt::win32::HotkeyDialog g_hotkey_dialog;
 std::string g_config_path;  // the file the tray menu's settings are written to
 pt::win32::WordFixesDialog g_words_dialog;
+pt::win32::SettingsDialog g_settings;
 std::string g_last_text;          // what the last take typed, for "Type last text again"
 HWND g_last_target = nullptr;     // the last window the user worked in (not ours, not the taskbar)
 HWND g_type_again_target = nullptr;
@@ -428,6 +431,8 @@ void release_take_memory() {
                            static_cast<SIZE_T>(-1));
 }
 
+void refresh_settings();  // the Settings window shows the new state
+
 std::string describe_hotkey(const std::vector<std::string>& names) {
   std::vector<uint16_t> codes;
   for (const std::string& name : names) codes.push_back(pt::win32::key_code_from_name(name));
@@ -452,6 +457,7 @@ void open_hotkey_dialog() {
           } else {
             g_config.hotkey = names;
             PT_INFO("hotkey changed to " + describe_hotkey(names));
+            refresh_settings();
             if (!pt::set_config_hotkey(g_config_path, names, error)) {
               PT_ERROR("the new hotkey works now but was not saved: " + error);
             }
@@ -561,13 +567,14 @@ void finish_type_again() {
   PT_INFO("typed again: " + g_last_text);
 }
 
-void toggle_setting(bool& value, const char* key, const char* what) {
-  value = !value;
+void set_setting(bool& field, bool value, const char* key, const char* what) {
+  field = value;
   std::string error;
   if (!pt::set_config_bool(g_config_path, key, value, error)) {
     PT_ERROR(std::string(what) + " changed for now but was not saved: " + error);
   }
   PT_INFO(std::string(what) + (value ? " on" : " off"));
+  refresh_settings();
 }
 
 void open_word_fixes() {
@@ -580,42 +587,58 @@ void open_word_fixes() {
         }
         g_config.word_fixes = fixes;
         PT_INFO("word fixes: " + std::to_string(fixes.size()));
+        refresh_settings();
         return std::string();
       });
   if (!opened) PT_ERROR("cannot open the word fixes window");
 }
 
+pt::win32::SettingsView settings_view() {
+  pt::win32::SettingsView view;
+  view.hotkey = describe_hotkey(g_config.hotkey);
+  view.question_marks = g_config.question_marks;
+  view.full_stop = g_config.full_stop;
+  view.word_fixes = g_config.word_fixes.size();
+  view.last_text = pt::tidy_whitespace(g_last_text);
+  view.idle = g_shared.state == AppState::Idle;
+  return view;
+}
+
+void refresh_settings() {
+  if (g_settings.is_open()) g_settings.refresh(settings_view());
+}
+
+// The tray menu's "Settings...": one window with everything the user can change.
+void open_settings() {
+  pt::win32::SettingsActions actions;
+  actions.change_hotkey = [] { open_hotkey_dialog(); };
+  actions.word_fixes = [] { open_word_fixes(); };
+  actions.type_again = [] {
+    // While the Settings window is in front V2T may still hand the focus
+    // back; then the window gets out of the way.
+    type_again();
+    g_settings.close();
+  };
+  actions.set_question_marks = [](bool on) {
+    set_setting(g_config.question_marks, on, "question_marks", "question marks");
+  };
+  actions.set_full_stop = [](bool on) {
+    set_setting(g_config.full_stop, on, "full_stop", "full stops");
+  };
+  if (!g_settings.open(settings_view(), std::move(actions))) {
+    PT_ERROR("cannot open the settings window");
+  }
+}
+
+// Right-click on the tray icon: Settings... and Quit, nothing else.
 void show_tray_menu(HWND hwnd) {
   POINT point;
   GetCursorPos(&point);
   HMENU menu = CreatePopupMenu();
-  const bool idle = g_shared.state == AppState::Idle;
-
-  // "Type again: "the first words..."" — shows what it would type.
-  std::wstring again = L"Type last text again";
-  if (!g_last_text.empty()) {
-    std::wstring preview = widen(pt::tidy_whitespace(g_last_text));
-    if (preview.size() > 32) preview = preview.substr(0, 31) + L"\u2026";
-    std::wstring escaped;
-    for (wchar_t c : preview) {
-      if (c == L'&') escaped += L'&';  // a single & would underline the next letter
-      escaped += c;
-    }
-    again = L"Type again:  \u201C" + escaped + L"\u201D";
-  }
-  AppendMenuW(menu, MF_STRING | (idle && !g_last_text.empty() ? MF_ENABLED : MF_GRAYED),
-              pt::win32::kTrayCommandTypeAgain, again.c_str());
-  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-  AppendMenuW(menu, MF_STRING | (g_config.question_marks ? MF_CHECKED : MF_UNCHECKED),
-              pt::win32::kTrayCommandQuestionMarks, L"Add ? to questions");
-  AppendMenuW(menu, MF_STRING | (g_config.full_stop ? MF_CHECKED : MF_UNCHECKED),
-              pt::win32::kTrayCommandFullStop, L"End other sentences with a full stop");
-  AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandWordFixes, L"Word fixes...");
-  // Changing the hotkey mid-take would leave the take with no way to stop.
-  AppendMenuW(menu, MF_STRING | (idle ? MF_ENABLED : MF_GRAYED), pt::win32::kTrayCommandHotkey,
-              L"Change hotkey...");
+  AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandSettings, L"Settings...");
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
+  SetMenuDefaultItem(menu, pt::win32::kTrayCommandSettings, FALSE);
   SetForegroundWindow(hwnd);
   TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
   DestroyMenu(menu);
@@ -656,6 +679,7 @@ void start_dictation() {
   }
   g_mic.set_state(pt::win32::MicButtonState::Idle, "recording");
   PT_INFO("recording started");
+  refresh_settings();
 }
 
 void stop_dictation(bool cancelled) {
@@ -674,6 +698,7 @@ void stop_dictation(bool cancelled) {
   g_shared.state = AppState::Decoding;
   set_tray(pt::win32::TrayState::Working, cancelled ? "V2T — cancelled" : "V2T — transcribing");
   g_mic.set_state(pt::win32::MicButtonState::Working, cancelled ? "cancelled" : "transcribing");
+  refresh_settings();
 }
 
 void type_result(const std::string& text) {
@@ -729,6 +754,8 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       set_tray(pt::win32::TrayState::Waiting, "V2T — waiting for the hotkey");
       // Once this handler has typed the text, give the take's memory back.
       PostMessage(g_window, WM_APP_TRIM, 0, 0);
+      // After this message is handled the take is typed: show it in Settings.
+      PostMessage(g_window, WM_APP_REFRESH_SETTINGS, 0, 0);
 
       if (!result->ok) {
         // Something went wrong (no microphone, no model, ...): say so on the
@@ -768,10 +795,13 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
         open_hotkey_dialog();
       } else if (LOWORD(w_param) == pt::win32::kTrayCommandWordFixes) {
         open_word_fixes();
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandSettings) {
+        open_settings();
       } else if (LOWORD(w_param) == pt::win32::kTrayCommandQuestionMarks) {
-        toggle_setting(g_config.question_marks, "question_marks", "question marks");
+        set_setting(g_config.question_marks, !g_config.question_marks, "question_marks",
+                    "question marks");
       } else if (LOWORD(w_param) == pt::win32::kTrayCommandFullStop) {
-        toggle_setting(g_config.full_stop, "full_stop", "full stops");
+        set_setting(g_config.full_stop, !g_config.full_stop, "full_stop", "full stops");
       } else if (LOWORD(w_param) == pt::win32::kTrayCommandTypeAgain) {
         type_again();
       }
@@ -782,11 +812,16 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(l_param);
       if (!g_test_hooks || data == nullptr || data->dwData != kCopyDataLastText) return FALSE;
       g_last_text.assign(static_cast<const char*>(data->lpData), data->cbData);
+      refresh_settings();
       return TRUE;
     }
 
     case WM_APP_TRIM:
       release_take_memory();
+      return 0;
+
+    case WM_APP_REFRESH_SETTINGS:
+      refresh_settings();
       return 0;
 
     case WM_APP_HOTKEY_KEYS: {
@@ -1120,6 +1155,7 @@ int main(int argc, char** argv) {
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) {
     if (g_words_dialog.pre_translate(&message)) continue;
+    if (g_settings.pre_translate(&message)) continue;
     TranslateMessage(&message);
     DispatchMessageW(&message);
   }

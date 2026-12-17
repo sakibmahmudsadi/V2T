@@ -212,6 +212,15 @@ int selftest(const std::string& engine_dll) {
               end("Why we are not using a local model") == "Why we are not using a local model?" &&
               end("Is the build ready") == "Is the build ready?",
           "a bare question gets a question mark");
+    check(end("Hello, what is my name") == "Hello, what is my name?" &&
+              end("Hello what is my name") == "Hello what is my name?" &&
+              end("Okay so can you check it") == "Okay so can you check it?" &&
+              end("I read the draft, can you check it") == "I read the draft, can you check it?",
+          "a question after a greeting or an opener gets a question mark");
+    check(end("Okay, do one thing") == "Okay, do one thing" &&
+              end("Hello, I am Sadi") == "Hello, I am Sadi" &&
+              end("When you finish, push it") == "When you finish, push it",
+          "an opener alone does not make a question");
     check(end("How is the idea? Don't code, just talk to me") ==
                   "How is the idea? Don't code, just talk to me" &&
               end("Do one thing, remove the header") == "Do one thing, remove the header" &&

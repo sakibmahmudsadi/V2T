@@ -86,11 +86,25 @@ const char* const kDoHave[] = {"do", "does", "did", "don't", "doesn't", "didn't"
 
 }  // namespace
 
-bool looks_like_question(const std::string& sentence) {
-  const std::vector<std::string> words = first_words(sentence, 2);
-  if (words.empty()) return false;
-  const std::string& first = words[0];
-  const std::string second = words.size() > 1 ? words[1] : std::string();
+namespace {
+
+// Words people start a sentence with before the actual question:
+// "Hello, what is my name", "Okay so can you check it".
+const char* const kOpeners[] = {
+    "hello", "hi",     "hey",     "okay",     "ok",       "so",     "and",   "but",
+    "well",  "also",   "then",    "now",      "please",   "yeah",   "yes",   "no",
+    "oh",    "right",  "alright", "sorry",    "actually", "anyway", "look",  "listen",
+    "guys",  "bro",    "sir",     "dear",     "wait",     "hmm",    "or",    "plus",
+    nullptr};
+
+// Is one clause (no commas in it) a question? Skips the openers first.
+bool clause_is_question(const std::string& clause) {
+  const std::vector<std::string> all = first_words(clause, 8);
+  size_t i = 0;
+  while (i < all.size() && in_list(all[i], kOpeners)) ++i;
+  if (i >= all.size()) return false;
+  const std::string& first = all[i];
+  const std::string second = i + 1 < all.size() ? all[i + 1] : std::string();
 
   if (in_list(first, kQuestionWords)) {
     // "What a day" is an exclamation.
@@ -100,6 +114,21 @@ bool looks_like_question(const std::string& sentence) {
   if (in_list(first, kHelpingVerbs)) {
     if (in_list(second, kSubjects)) return true;
     return !in_list(first, kDoHave) && in_list(second, kDeterminers);
+  }
+  return false;
+}
+
+}  // namespace
+
+bool looks_like_question(const std::string& sentence) {
+  // Any clause can carry the question: "Hello, what is my name",
+  // "I read the draft, can you check it".
+  size_t start = 0;
+  for (size_t i = 0; i <= sentence.size(); ++i) {
+    if (i == sentence.size() || sentence[i] == ',' || sentence[i] == ';' || sentence[i] == ':') {
+      if (clause_is_question(sentence.substr(start, i - start))) return true;
+      start = i + 1;
+    }
   }
   return false;
 }
