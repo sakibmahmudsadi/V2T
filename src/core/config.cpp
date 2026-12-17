@@ -1,5 +1,6 @@
 #include "core/config.h"
 
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 #include <sstream>
@@ -75,6 +76,21 @@ bool load_config(const std::string& path, Config& config, std::string& err) {
     const std::vector<std::string> words = value->as_string_list();
     if (!words.empty()) config.filler_words = words;
   }
+  if (const json::Value* value = root->find("question_marks")) {
+    config.question_marks = value->as_bool(config.question_marks);
+  }
+  if (const json::Value* value = root->find("full_stop")) {
+    config.full_stop = value->as_bool(config.full_stop);
+  }
+  if (const json::Value* value = root->find("word_fixes")) {
+    if (value->is_object()) {
+      for (const auto& member : value->members) {
+        if (!member.first.empty() && member.second != nullptr && member.second->is_string()) {
+          config.word_fixes.emplace_back(member.first, member.second->text);
+        }
+      }
+    }
+  }
   if (const json::Value* value = root->find("append_trailing_space")) {
     config.append_trailing_space = value->as_bool(config.append_trailing_space);
   }
@@ -147,8 +163,76 @@ bool save_config(const std::string& path, const Config& config, std::string& err
   return true;
 }
 
-bool set_config_hotkey(const std::string& path, const std::vector<std::string>& keys,
-                       std::string& err) {
+namespace {
+
+// Finds the value of a top-level `key` in a JSON object text: [begin, end).
+// Walks the text tracking strings and nesting, so a key of the same name
+// inside "word_fixes" (a user's word) is never mistaken for the setting.
+bool find_top_level_value(const std::string& text, const std::string& key, size_t& begin,
+                          size_t& end) {
+  int depth = 0;
+  for (size_t i = 0; i < text.size(); ++i) {
+    const char c = text[i];
+    if (c == '{' || c == '[') {
+      ++depth;
+    } else if (c == '}' || c == ']') {
+      --depth;
+    } else if (c == '"') {
+      // Read the string.
+      size_t j = i + 1;
+      std::string token;
+      while (j < text.size() && text[j] != '"') {
+        if (text[j] == '\\' && j + 1 < text.size()) {
+          token.push_back(text[j + 1]);
+          j += 2;
+        } else {
+          token.push_back(text[j++]);
+        }
+      }
+      if (j >= text.size()) return false;
+      size_t k = j + 1;
+      while (k < text.size() && std::isspace(static_cast<unsigned char>(text[k]))) ++k;
+      if (depth == 1 && k < text.size() && text[k] == ':' && token == key) {
+        // The value: skip blanks, then one JSON value.
+        size_t v = k + 1;
+        while (v < text.size() && std::isspace(static_cast<unsigned char>(text[v]))) ++v;
+        size_t w = v;
+        int nest = 0;
+        bool in_string = false;
+        for (; w < text.size(); ++w) {
+          const char d = text[w];
+          if (in_string) {
+            if (d == '\\') ++w;
+            else if (d == '"') {
+              in_string = false;
+              if (nest == 0) { ++w; break; }
+            }
+          } else if (d == '"') {
+            in_string = true;
+          } else if (d == '{' || d == '[') {
+            ++nest;
+          } else if (d == '}' || d == ']') {
+            if (nest == 0) break;  // end of the enclosing object
+            if (--nest == 0) { ++w; break; }
+          } else if (nest == 0 && (d == ',' || d == '\n' || d == '\r')) {
+            break;
+          }
+        }
+        while (w > v && std::isspace(static_cast<unsigned char>(text[w - 1]))) --w;
+        begin = v;
+        end = w;
+        return true;
+      }
+      i = j;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+bool set_config_entry(const std::string& path, const std::string& key,
+                      const std::string& json_value, std::string& err) {
   bool ok = true;
   std::string text = read_file(path, ok);
   if (!ok) {
@@ -156,34 +240,24 @@ bool set_config_hotkey(const std::string& path, const std::vector<std::string>& 
     return false;
   }
 
-  std::string array = "[";
-  for (size_t i = 0; i < keys.size(); ++i) {
-    if (i != 0) array += ", ";
-    array += json::quote(keys[i]);
-  }
-  array += "]";
-
-  // Key names never contain ']' or '"', so the array ends at the first ']'.
-  const size_t key = text.find("\"hotkey\"");
-  if (key != std::string::npos) {
-    const size_t colon = text.find(':', key);
-    const size_t open = colon == std::string::npos ? colon : text.find('[', colon);
-    const size_t close = open == std::string::npos ? open : text.find(']', open);
-    if (close == std::string::npos) {
-      err = "the \"hotkey\" entry in " + path + " is not an array";
-      return false;
-    }
-    text.replace(open, close - open + 1, array);
+  size_t begin = 0;
+  size_t end = 0;
+  if (find_top_level_value(text, key, begin, end)) {
+    text.replace(begin, end - begin, json_value);
   } else {
-    const size_t brace = text.find('{');
-    if (brace == std::string::npos) {
+    // Add it before the closing brace, after the last entry.
+    size_t close = text.rfind('}');
+    if (close == std::string::npos || text.find('{') == std::string::npos) {
       err = path + " is not a JSON object";
       return false;
     }
-    text.insert(brace + 1, "\n  \"hotkey\": " + array + ",");
+    size_t last = close;
+    while (last > 0 && std::isspace(static_cast<unsigned char>(text[last - 1]))) --last;
+    const bool empty = last > 0 && text[last - 1] == '{';
+    text.insert(last, std::string(empty ? "" : ",") + "\n  " + json::quote(key) + ": " +
+                          json_value);
   }
 
-  // Never write a file the app could not read back.
   std::string parse_error;
   if (json::parse(text, parse_error) == nullptr) {
     err = "the updated config would not parse: " + parse_error;
@@ -195,6 +269,34 @@ bool set_config_hotkey(const std::string& path, const std::vector<std::string>& 
     return false;
   }
   return true;
+}
+
+bool set_config_hotkey(const std::string& path, const std::vector<std::string>& keys,
+                       std::string& err) {
+  std::string array = "[";
+  for (size_t i = 0; i < keys.size(); ++i) {
+    if (i != 0) array += ", ";
+    array += json::quote(keys[i]);
+  }
+  array += "]";
+  return set_config_entry(path, "hotkey", array, err);
+}
+
+bool set_config_bool(const std::string& path, const std::string& key, bool value,
+                     std::string& err) {
+  return set_config_entry(path, key, value ? "true" : "false", err);
+}
+
+bool set_config_word_fixes(const std::string& path,
+                           const std::vector<std::pair<std::string, std::string>>& fixes,
+                           std::string& err) {
+  std::string object = "{";
+  for (size_t i = 0; i < fixes.size(); ++i) {
+    object += (i == 0 ? "\n    " : ",\n    ") + json::quote(fixes[i].first) + ": " +
+              json::quote(fixes[i].second);
+  }
+  object += fixes.empty() ? "}" : "\n  }";
+  return set_config_entry(path, "word_fixes", object, err);
 }
 
 }  // namespace pt

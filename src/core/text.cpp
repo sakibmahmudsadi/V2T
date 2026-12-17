@@ -1,6 +1,8 @@
 #include "core/text.h"
 
+#include <algorithm>
 #include <cctype>
+#include <cstring>
 
 namespace pt {
 namespace {
@@ -25,7 +27,160 @@ bool region_iequals(const std::string& text, size_t pos, const std::string& need
   return true;
 }
 
+bool is_space(char c) {
+  return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+}
+
+bool in_list(const std::string& word, const char* const* list) {
+  for (; *list != nullptr; ++list) {
+    if (word == *list) return true;
+  }
+  return false;
+}
+
+// The first `count` words of `sentence`, lower-cased, without the quotes or
+// brackets around them.
+std::vector<std::string> first_words(const std::string& sentence, size_t count) {
+  std::vector<std::string> words;
+  std::string word;
+  for (size_t i = 0; i <= sentence.size() && words.size() < count; ++i) {
+    const char c = i < sentence.size() ? sentence[i] : ' ';
+    if (is_word_char(c) || c == '\'') {
+      word.push_back(lower(c));
+    } else if (is_space(c) || c == ',' || c == ';' || c == ':') {
+      if (!word.empty()) words.push_back(word);
+      word.clear();
+    }
+    // Anything else (quotes, brackets) is skipped.
+  }
+  return words;
+}
+
+// Question words. "when" is not here: "When I get home, ..." is not a question.
+const char* const kQuestionWords[] = {
+    "why",   "what",  "how",   "where", "who",    "whom",    "whose",   "which",
+    "why's", "what's", "how's", "where's", "who's", nullptr};
+
+// Helping verbs that open a yes/no question.
+const char* const kHelpingVerbs[] = {
+    "is",     "are",    "was",     "were",    "am",      "can",      "could",
+    "would",  "should", "shall",   "will",    "may",     "might",    "must",
+    "do",     "does",   "did",     "have",    "has",     "had",      "isn't",
+    "aren't", "wasn't", "weren't", "can't",   "couldn't", "wouldn't", "shouldn't",
+    "won't",  "don't",  "doesn't", "didn't",  "haven't", "hasn't",   "hadn't",
+    nullptr};
+
+// Who the question is about, right after the helping verb.
+const char* const kSubjects[] = {
+    "i",       "you",      "we",       "they",      "he",        "she",       "it",
+    "there",   "this",     "that",     "these",     "those",     "anyone",    "anybody",
+    "someone", "somebody", "everyone", "everybody", "anything",  "something", "everything",
+    "u",       "y'all",    nullptr};
+
+// "Is the build ready", "Can my app ..." — but not "Do the dishes": articles
+// and possessives count as a subject only after be-verbs and modals.
+const char* const kDeterminers[] = {"the", "a", "an", "my", "your", "our", "their",
+                                    "his", "her", "its", nullptr};
+const char* const kDoHave[] = {"do", "does", "did", "don't", "doesn't", "didn't",
+                               "have", "has", "had", "haven't", "hasn't", "hadn't", nullptr};
+
 }  // namespace
+
+bool looks_like_question(const std::string& sentence) {
+  const std::vector<std::string> words = first_words(sentence, 2);
+  if (words.empty()) return false;
+  const std::string& first = words[0];
+  const std::string second = words.size() > 1 ? words[1] : std::string();
+
+  if (in_list(first, kQuestionWords)) {
+    // "What a day" is an exclamation.
+    return !(first == "what" && (second == "a" || second == "an"));
+  }
+  if (first == "when") return in_list(second, kHelpingVerbs);
+  if (in_list(first, kHelpingVerbs)) {
+    if (in_list(second, kSubjects)) return true;
+    return !in_list(first, kDoHave) && in_list(second, kDeterminers);
+  }
+  return false;
+}
+
+std::string punctuate_ending(const std::string& text, bool questions, bool full_stop) {
+  if (!questions && !full_stop) return text;
+
+  size_t end = text.size();
+  while (end > 0 && is_space(text[end - 1])) --end;
+  if (end == 0) return text;
+
+  const char last = text[end - 1];
+  if (std::strchr(".?!:;", last) != nullptr) return text;
+  // UTF-8 ellipsis (U+2026).
+  if (end >= 3 && text.compare(end - 3, 3, "\xE2\x80\xA6") == 0) return text;
+
+  // A dangling comma or dash is replaced by the end mark.
+  size_t body = end;
+  while (body > 0 && (text[body - 1] == ',' || text[body - 1] == '-' || is_space(text[body - 1]))) {
+    --body;
+  }
+  if (body == 0) return text;
+
+  // The last sentence starts after the last ". ", "? " or "! ".
+  size_t start = 0;
+  for (size_t i = body; i-- > 1;) {
+    if (is_space(text[i]) && std::strchr(".?!", text[i - 1]) != nullptr) {
+      start = i + 1;
+      break;
+    }
+  }
+
+  const char* mark = nullptr;
+  if (questions && looks_like_question(text.substr(start, body - start))) {
+    mark = "?";
+  } else if (full_stop) {
+    mark = ".";
+  }
+  if (mark == nullptr) return text;
+  return text.substr(0, body) + mark + text.substr(end);
+}
+
+std::string apply_word_fixes(const std::string& text, const std::vector<WordFix>& fixes) {
+  if (text.empty() || fixes.empty()) return text;
+
+  // Longest first, so "google collab" wins over "google".
+  std::vector<const WordFix*> order;
+  for (const WordFix& fix : fixes) {
+    if (!fix.first.empty()) order.push_back(&fix);
+  }
+  std::stable_sort(order.begin(), order.end(), [](const WordFix* a, const WordFix* b) {
+    return a->first.size() > b->first.size();
+  });
+
+  std::string out;
+  out.reserve(text.size());
+  size_t i = 0;
+  while (i < text.size()) {
+    const WordFix* hit = nullptr;
+    if (i == 0 || !is_word_char(text[i - 1])) {
+      for (const WordFix* fix : order) {
+        const std::string& heard = fix->first;
+        if (!region_iequals(text, i, heard)) continue;
+        const size_t after = i + heard.size();
+        if (after < text.size() && is_word_char(text[after]) && is_word_char(heard.back())) {
+          continue;  // "cloud" must not fix the start of "cloudflare"
+        }
+        hit = fix;
+        break;
+      }
+    }
+    if (hit != nullptr) {
+      out += hit->second;
+      i += hit->first.size();
+    } else {
+      out.push_back(text[i]);
+      ++i;
+    }
+  }
+  return out;
+}
 
 std::vector<std::string> default_filler_words() {
   return {

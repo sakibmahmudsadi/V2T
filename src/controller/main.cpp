@@ -42,6 +42,7 @@
 #include "platform/win32/paths.h"
 #include "platform/win32/tray.h"
 #include "platform/win32/typing.h"
+#include "platform/win32/words_dialog.h"
 #include "platform/win32/worker_client.h"
 
 namespace {
@@ -55,6 +56,10 @@ constexpr UINT WM_APP_QUIT = WM_APP + 3;
 constexpr UINT WM_APP_RESULT = WM_APP + 4;
 constexpr UINT WM_APP_CANCEL = WM_APP + 5;
 constexpr UINT WM_APP_TRIM = WM_APP + 6;
+// "Type last text again": the timer that types once the window is back.
+constexpr UINT_PTR kTypeAgainTimer = 2;
+// --test-hooks only: WM_COPYDATA with this tag sets the last text (UTF-8).
+constexpr ULONG_PTR kCopyDataLastText = 0x5632544C;  // 'V2TL'
 // Keys for the Change hotkey window, from the hook thread (lParam: CapturedKeys*).
 constexpr UINT WM_APP_HOTKEY_KEYS = WM_APP + 7;
 
@@ -122,7 +127,13 @@ pt::win32::AudioCapture g_audio;
 pt::win32::MicButton g_mic;
 pt::win32::TrayIcon g_tray;
 pt::win32::HotkeyDialog g_hotkey_dialog;
-std::string g_config_path;  // the file the "Change hotkey" dialog writes to
+std::string g_config_path;  // the file the tray menu's settings are written to
+pt::win32::WordFixesDialog g_words_dialog;
+std::string g_last_text;          // what the last take typed, for "Type last text again"
+HWND g_last_target = nullptr;     // the last window the user worked in (not ours, not the taskbar)
+HWND g_type_again_target = nullptr;
+HWINEVENTHOOK g_foreground_hook = nullptr;
+bool g_test_hooks = false;
 pt::win32::WorkerClient g_worker;
 std::thread g_worker_thread;
 std::string g_pipe_name;
@@ -469,7 +480,145 @@ void apply_filler_rules(const std::string& raw, std::string& text) {
     text = pt::remove_filler_words(text, g_config.filler_words);
   }
   text = pt::tidy_whitespace(text);
+  if (!g_config.word_fixes.empty()) {
+    text = pt::tidy_whitespace(pt::apply_word_fixes(text, g_config.word_fixes));
+  }
+  text = pt::punctuate_ending(text, g_config.question_marks, g_config.full_stop);
   if (g_config.append_trailing_space) text = pt::append_trailing_space(text);
+}
+
+// ---------------------------------------------------------------------------
+// Tray menu: settings and "Type last text again"
+// ---------------------------------------------------------------------------
+
+std::wstring widen(const std::string& value) {
+  if (value.empty()) return std::wstring();
+  const int needed = MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
+                                          static_cast<int>(value.size()), nullptr, 0);
+  std::wstring result(static_cast<size_t>(needed), L'\0');
+  MultiByteToWideChar(CP_UTF8, 0, value.c_str(), static_cast<int>(value.size()), &result[0],
+                      needed);
+  return result;
+}
+
+// Windows the user did not type in: the taskbar, its flyouts, task switching,
+// menus, and V2T's own windows.
+bool is_typing_target(HWND window) {
+  if (window == nullptr || !IsWindow(window)) return false;
+  DWORD process = 0;
+  GetWindowThreadProcessId(window, &process);
+  if (process == GetCurrentProcessId()) return false;
+  wchar_t name[128] = L"";
+  GetClassNameW(window, name, 128);
+  static const wchar_t* const kSkip[] = {
+      L"Shell_TrayWnd", L"Shell_SecondaryTrayWnd", L"NotifyIconOverflowWindow",
+      L"TopLevelWindowForOverflowXamlIsland", L"XamlExplorerHostIslandWindow",
+      L"Windows.UI.Core.CoreWindow", L"ForegroundStaging", L"MultitaskingViewFrame",
+      L"TaskSwitcherWnd", L"#32768", L"Progman", L"WorkerW"};
+  for (const wchar_t* skip : kSkip) {
+    if (lstrcmpW(name, skip) == 0) return false;
+  }
+  return true;
+}
+
+// Remembers the window the user is in, so "Type last text again" can go back
+// to it after the tray menu took the focus. Runs on this thread, from the
+// message loop, only when the foreground window changes.
+void CALLBACK on_foreground_change(HWINEVENTHOOK, DWORD, HWND window, LONG object, LONG, DWORD,
+                                   DWORD) {
+  if (object == OBJID_WINDOW && is_typing_target(window)) g_last_target = window;
+}
+
+void type_again() {
+  if (g_shared.state != AppState::Idle || g_last_text.empty()) return;
+  HWND target = g_last_target;
+  if (!is_typing_target(target)) {
+    PT_ERROR("type again: the window you were typing in is gone");
+    return;
+  }
+  g_type_again_target = target;
+  // V2T is the foreground app right after its menu closes, which is what
+  // allows it to hand the focus back.
+  SetForegroundWindow(target);
+  SetTimer(g_window, kTypeAgainTimer, 150, nullptr);
+}
+
+void finish_type_again() {
+  KillTimer(g_window, kTypeAgainTimer);
+  HWND target = g_type_again_target;
+  g_type_again_target = nullptr;
+  if (g_shared.state != AppState::Idle || g_last_text.empty() || target == nullptr) return;
+  if (GetAncestor(GetForegroundWindow(), GA_ROOT) != GetAncestor(target, GA_ROOT)) {
+    // Typing into whatever else has the focus would be worse than nothing.
+    PT_ERROR("type again: could not bring the window back, so nothing was typed");
+    return;
+  }
+  std::string error;
+  if (!pt::win32::type_text(g_last_text, error)) {
+    PT_ERROR("type again: " + error);
+    return;
+  }
+  PT_INFO("typed again: " + g_last_text);
+}
+
+void toggle_setting(bool& value, const char* key, const char* what) {
+  value = !value;
+  std::string error;
+  if (!pt::set_config_bool(g_config_path, key, value, error)) {
+    PT_ERROR(std::string(what) + " changed for now but was not saved: " + error);
+  }
+  PT_INFO(std::string(what) + (value ? " on" : " off"));
+}
+
+void open_word_fixes() {
+  const bool opened = g_words_dialog.open(
+      g_config.word_fixes, [](const pt::win32::WordFixesDialog::Fixes& fixes) -> std::string {
+        std::string error;
+        if (!pt::set_config_word_fixes(g_config_path, fixes, error)) {
+          PT_ERROR("cannot save the word fixes: " + error);
+          return "Could not save to config.json: " + error;
+        }
+        g_config.word_fixes = fixes;
+        PT_INFO("word fixes: " + std::to_string(fixes.size()));
+        return std::string();
+      });
+  if (!opened) PT_ERROR("cannot open the word fixes window");
+}
+
+void show_tray_menu(HWND hwnd) {
+  POINT point;
+  GetCursorPos(&point);
+  HMENU menu = CreatePopupMenu();
+  const bool idle = g_shared.state == AppState::Idle;
+
+  // "Type again: "the first words..."" — shows what it would type.
+  std::wstring again = L"Type last text again";
+  if (!g_last_text.empty()) {
+    std::wstring preview = widen(pt::tidy_whitespace(g_last_text));
+    if (preview.size() > 32) preview = preview.substr(0, 31) + L"\u2026";
+    std::wstring escaped;
+    for (wchar_t c : preview) {
+      if (c == L'&') escaped += L'&';  // a single & would underline the next letter
+      escaped += c;
+    }
+    again = L"Type again:  \u201C" + escaped + L"\u201D";
+  }
+  AppendMenuW(menu, MF_STRING | (idle && !g_last_text.empty() ? MF_ENABLED : MF_GRAYED),
+              pt::win32::kTrayCommandTypeAgain, again.c_str());
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING | (g_config.question_marks ? MF_CHECKED : MF_UNCHECKED),
+              pt::win32::kTrayCommandQuestionMarks, L"Add ? to questions");
+  AppendMenuW(menu, MF_STRING | (g_config.full_stop ? MF_CHECKED : MF_UNCHECKED),
+              pt::win32::kTrayCommandFullStop, L"End other sentences with a full stop");
+  AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandWordFixes, L"Word fixes...");
+  // Changing the hotkey mid-take would leave the take with no way to stop.
+  AppendMenuW(menu, MF_STRING | (idle ? MF_ENABLED : MF_GRAYED), pt::win32::kTrayCommandHotkey,
+              L"Change hotkey...");
+  AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
+  AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
+  SetForegroundWindow(hwnd);
+  TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
+  DestroyMenu(menu);
 }
 
 void start_dictation() {
@@ -540,6 +689,7 @@ void type_result(const std::string& text) {
   if (g_config.auto_submit) {
     pt::win32::press_enter(error);
   }
+  g_last_text = final_text;
   PT_INFO("typed: " + final_text);
 }
 
@@ -604,18 +754,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
     case pt::win32::kTrayCallbackMessage: {
       // Left click toggles dictation, right click opens the menu.
       if (LOWORD(l_param) == WM_RBUTTONUP || LOWORD(l_param) == WM_CONTEXTMENU) {
-        POINT point;
-        GetCursorPos(&point);
-        HMENU menu = CreatePopupMenu();
-        // Changing the hotkey mid-take would leave the take with no way to stop.
-        const UINT idle = g_shared.state == AppState::Idle ? MF_ENABLED : MF_GRAYED;
-        AppendMenuW(menu, MF_STRING | idle, pt::win32::kTrayCommandHotkey,
-                    L"Change hotkey...");
-        AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
-        AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
-        SetForegroundWindow(hwnd);
-        TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
-        DestroyMenu(menu);
+        show_tray_menu(hwnd);
       } else if (LOWORD(l_param) == WM_LBUTTONDBLCLK) {
         PostMessage(g_window, WM_APP_TOGGLE, 0, 0);
       }
@@ -627,8 +766,24 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
         PostQuitMessage(0);
       } else if (LOWORD(w_param) == pt::win32::kTrayCommandHotkey) {
         open_hotkey_dialog();
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandWordFixes) {
+        open_word_fixes();
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandQuestionMarks) {
+        toggle_setting(g_config.question_marks, "question_marks", "question marks");
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandFullStop) {
+        toggle_setting(g_config.full_stop, "full_stop", "full stops");
+      } else if (LOWORD(w_param) == pt::win32::kTrayCommandTypeAgain) {
+        type_again();
       }
       return 0;
+
+    case WM_COPYDATA: {
+      // Tests only (--test-hooks): set the last text without a real take.
+      const auto* data = reinterpret_cast<const COPYDATASTRUCT*>(l_param);
+      if (!g_test_hooks || data == nullptr || data->dwData != kCopyDataLastText) return FALSE;
+      g_last_text.assign(static_cast<const char*>(data->lpData), data->cbData);
+      return TRUE;
+    }
 
     case WM_APP_TRIM:
       release_take_memory();
@@ -644,6 +799,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
     }
 
     case WM_TIMER:
+      if (w_param == kTypeAgainTimer) {
+        finish_type_again();
+        return 0;
+      }
       if (g_shared.state == AppState::Recording) {
         // Green while the microphone is picking you up, grey when it is not.
         const bool loud = g_input_level.load() > 0.008f;
@@ -814,6 +973,8 @@ int main(int argc, char** argv) {
       return 0;
     } else if (arg == "--capture-check") {
       return capture_check();
+    } else if (arg == "--test-hooks") {
+      g_test_hooks = true;
     } else if (arg == "--help" || arg == "-h") {
       std::fprintf(stderr,
                    "V2T controller\n"
@@ -950,11 +1111,19 @@ int main(int argc, char** argv) {
   g_pipe_name = "v2t-" + std::to_string(GetCurrentProcessId());
   g_worker_thread = std::thread(worker_thread_main);
 
+  // Follow the window the user types in, for "Type last text again".
+  g_last_target = is_typing_target(GetForegroundWindow()) ? GetForegroundWindow() : nullptr;
+  g_foreground_hook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr,
+                                      &on_foreground_change, 0, 0,
+                                      WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
+
   MSG message;
   while (GetMessageW(&message, nullptr, 0, 0) > 0) {
+    if (g_words_dialog.pre_translate(&message)) continue;
     TranslateMessage(&message);
     DispatchMessageW(&message);
   }
+  if (g_foreground_hook != nullptr) UnhookWinEvent(g_foreground_hook);
 
   PT_INFO("shutting down");
   g_tray.destroy();

@@ -27,6 +27,10 @@ namespace win32 {
 constexpr UINT kTrayCallbackMessage = WM_APP + 40;
 constexpr UINT kTrayCommandQuit = 1001;
 constexpr UINT kTrayCommandHotkey = 1002;
+constexpr UINT kTrayCommandWordFixes = 1003;
+constexpr UINT kTrayCommandQuestionMarks = 1004;
+constexpr UINT kTrayCommandFullStop = 1005;
+constexpr UINT kTrayCommandTypeAgain = 1006;
 
 // What one attempt to show the icon next to the clock achieved.
 enum class TrayPromotion {
