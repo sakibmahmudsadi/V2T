@@ -170,8 +170,8 @@ All milestones are done and pushed to `github.com/sakibmahmudsadi/V2T` (branch `
   controller frees the audio buffer's capacity and calls `SetProcessWorkingSetSize(-1, -1)`:
   idle private working set ~0.4 MB.
 - **Settings window (2026-12-18):** the tray menu is Type again, Settings… and Quit. Settings
-  (`settings_dialog.*`) holds the hotkey, "?" on bare questions, the full stop switch, Word fixes
-  (`words_dialog.*`) and Type again. See `CLAUDE.md`.
+  (`settings_dialog.*`) holds the hotkey, "?" on bare questions, the full stop switch and Word fixes
+  (`words_dialog.*`); Type again is in the tray menu. See `CLAUDE.md`.
 - **Latest work:** see `CLAUDE.md`.
 
 ## 7a. Bugs that were real — do not reintroduce

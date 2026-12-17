@@ -124,8 +124,8 @@ the whole flow with a temp config.
 The user asked for: "?" on questions, word fixes, and "type last text again", all changed from the
 tray like the hotkey. Then (same day) they asked for the menu to hold only **Settings… and Quit V2T**, then for **Type again** back in it;
 everything else lives in one Settings window (`src/platform/win32/settings_dialog.*`): Hotkey
-Change… · Add ? to questions (on) · End other sentences with a full stop (off) · Word fixes Edit… ·
-Last text Type again (closes the window, hands the focus back, types). The window only shows
+Change… · Add ? to questions (on) · End other sentences with a full stop (off) · Word fixes Edit….
+Type again is only in the tray menu (the user asked to drop it from Settings). The window only shows
 state; the controller does the work and calls `refresh_settings()` on every change.
 "?" rule: any comma-separated part of the bare last sentence, after openers (hello, okay, so, and,
 but…), may carry the question — "Hello, what is my name" was the user's miss; on 250 logged takes

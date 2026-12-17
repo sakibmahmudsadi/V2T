@@ -610,7 +610,6 @@ pt::win32::SettingsView settings_view() {
   view.question_marks = g_config.question_marks;
   view.full_stop = g_config.full_stop;
   view.word_fixes = g_config.word_fixes.size();
-  view.last_text = pt::tidy_whitespace(g_last_text);
   view.idle = g_shared.state == AppState::Idle;
   return view;
 }
@@ -624,12 +623,6 @@ void open_settings() {
   pt::win32::SettingsActions actions;
   actions.change_hotkey = [] { open_hotkey_dialog(); };
   actions.word_fixes = [] { open_word_fixes(); };
-  actions.type_again = [] {
-    // While the Settings window is in front V2T may still hand the focus
-    // back; then the window gets out of the way.
-    type_again();
-    g_settings.close();
-  };
   actions.set_question_marks = [](bool on) {
     set_setting(g_config.question_marks, on, "question_marks", "question marks");
   };
