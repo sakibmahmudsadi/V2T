@@ -164,8 +164,8 @@ and black on a light one, following Windows' light/dark setting as it changes:
 | disc with three **pulsing dots** | the model is decoding |
 | microphone with a **red "!"** | an error — the tooltip says what |
 
-Right-click it for **Settings…** and **Quit V2T**. *Settings…* opens one window with everything
-you can change:
+Right-click it for **Type again: "…"** (the last take, typed again where you were working),
+**Settings…** and **Quit V2T**. *Settings…* opens one window with everything you can change:
 
 | Part of the window | What it does |
 |---|---|
@@ -221,7 +221,7 @@ Right-click the mic button quits the app.
 | `microphone` | substring of the capture device name (`""` = the system default) | `""` |
 | `cancel_key` | key that cancels the take | `esc` |
 | `model_unload_seconds` | when the worker releases the model | `60` |
-| `max_buffer_seconds` | cap on the captured audio | `120` |
+| `max_buffer_seconds` | longest take; at the limit the take stops, is typed, and a tray notification says so. At most 1200 (20 min, the longest the engine was tested with). ~3.8 MB of RAM per minute while recording, given back after | `1200` |
 | `filler_removal` | strip `uh uhm umm uhh uhhh ehh ehm ahm hmm hm mmm um ah eh` | `true` |
 | `question_marks` | "?" on a bare last sentence that is a question (tray menu) | `true` |
 | `full_stop` | "." on a bare last sentence that is not (tray menu) | `false` |

@@ -9,7 +9,7 @@
   "microphone": "",
   "cancel_key": "esc",
   "model_unload_seconds": 60,
-  "max_buffer_seconds": 120,
+  "max_buffer_seconds": 1200,
   "filler_removal": true,
   "question_marks": true,
   "full_stop": false,

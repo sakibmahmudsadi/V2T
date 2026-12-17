@@ -27,7 +27,6 @@ decode is the fallback when the stream yields nothing.
   (all eleven passed on 2026-12-18 after the tray-menu settings).
 - Release build: `bash tools/build_release.sh` keeps `dist/V2T/config.json` and `dist/V2T/logs/`
   (the user's tray settings and word fixes live there) — a rebuild never resets them.
-- Release build: `bash tools/build_release.sh` → `dist/V2T/`.
 
 ## Machine-local facts
 
@@ -123,7 +122,7 @@ the whole flow with a temp config.
 ## Tray menu settings — built 2026-12-18
 
 The user asked for: "?" on questions, word fixes, and "type last text again", all changed from the
-tray like the hotkey. Then (same day) they asked for the menu to hold only **Settings… and Quit V2T**;
+tray like the hotkey. Then (same day) they asked for the menu to hold only **Settings… and Quit V2T**, then for **Type again** back in it;
 everything else lives in one Settings window (`src/platform/win32/settings_dialog.*`): Hotkey
 Change… · Add ? to questions (on) · End other sentences with a full stop (off) · Word fixes Edit… ·
 Last text Type again (closes the window, hands the focus back, types). The window only shows
@@ -139,23 +138,16 @@ user's 244 logged takes the first version added 16 "?", 14 clearly right, 2 deba
 window did not come back. Settings are written with `set_config_entry` (one top-level entry,
 nesting-aware). `--test-hooks` lets `tools/tray_menu_test.py` set the last text via WM_COPYDATA.
 
-## The take-length question — open decision, not implemented
+## Take length — 20 min, decided and built 2026-12-18
 
-The 2-minute limit is **ours** (`max_buffer_seconds: 120` in config.json), not the engine's. The
-engine streamed a **20 min** take successfully (9274 chars, no truncation, 1.57 GB, 2.4× realtime)
-and returns `kErrInputTooLong` only beyond its own (untested) ceiling.
-
-- The bug: in `on_audio()` the cap sets `overflow = true` and drops audio, but **nothing reads
-  `overflow`** — past the cap, audio is lost silently.
-- Stepping the cap 2.5 → 6 → 10 → 20 min dynamically was discussed and rejected as unnecessary:
-  memory is already dynamic, so a stepped limit is behaviourally identical to a fixed 20 min cap.
-- Chunking was proposed by the user. Pushed back with the measured data: no engine limit exists up
-  to 20 min, chunking risks words cut at boundaries and lost context, and the simple fix is cheaper.
-  **The user has not yet approved a final decision** — this is the open item to confirm.
-
-A design was proposed (not approved): raise cap to 1200 s; on cap, auto-stop, transcribe and notify
-instead of dropping; `shrink_to_fit()` after each take; fix the test corpus; optional tray
-milestones at 5/10/15 min. Await the user's decision before implementing.
+The user chose 20 minutes. `max_buffer_seconds` defaults to **1200** and is clamped to
+`kMaxTakeSeconds` (1200, the longest take the engine was tested with: 9274 chars, 1.57 GB worker,
+2.4× realtime) and to at least 5. At the limit `on_audio()` keeps what fits, sets `overflow` and
+posts `WM_APP_TAKE_LIMIT`; the UI thread stops the take (it is transcribed and typed as usual) and
+shows a tray notification ("V2T stopped at the 20-minute limit"). Audio is never dropped silently
+any more. RAM: ~3.8 MB per minute in the controller while recording (77 MB at 20 min), worker up to
+~1.6 GB; both given back after the take. Chunking was rejected (cut words, lost context).
+`controller_test.py` step 8 runs a 5 s limit and checks the take stops at ~5 s and is transcribed.
 
 ## Silero VAD — explained, not implemented
 

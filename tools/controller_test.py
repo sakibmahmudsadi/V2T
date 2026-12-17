@@ -221,6 +221,56 @@ def check_hotkey_dialog(app: Path, log_paths) -> int:
     return failures
 
 
+def check_take_limit(app: Path, log_paths) -> int:
+    """With max_buffer_seconds = 5, a take left running stops on its own."""
+    import json
+    config = app.parent / "config_limit_test.json"
+    base = json.loads((REPO / "config.json").read_text(encoding="utf-8"))
+    base["max_buffer_seconds"] = 5
+    config.write_text(json.dumps(base, indent=2), encoding="utf-8")
+    failures = 0
+
+    def report(ok, what):
+        nonlocal failures
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+        if not ok:
+            failures += 1
+
+    for path in log_paths:
+        if path.exists():
+            path.unlink()
+    process = subprocess.Popen([str(app), "--config", str(config)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        wait_for_log(log_paths, "tray icon created", 10)
+        press_combo()
+        report(wait_until(find_mic_button, 5), "a take starts (limit set to 5 s)")
+        started = time.monotonic()
+        stopped = wait_for_log(log_paths, "reached the 5-second limit", 12)
+        took = time.monotonic() - started
+        report(stopped and 4.0 <= took <= 9.0,
+               f"the take stops by itself at the limit ({took:.1f} s)")
+        report(wait_until(lambda: not find_mic_button(), 30),
+               "the take is transcribed, not dropped")
+        # Idle again: the hotkey starts a new take as usual
+        finished = wait_until(lambda: "typed:" in read_log(log_paths) or
+                              "nothing was transcribed" in read_log(log_paths), 60)
+        press_combo()
+        report(finished and wait_until(find_mic_button, 5), "the next take starts normally")
+        time.sleep(0.8)
+        press_combo()
+        wait_until(lambda: not find_mic_button(), 10)
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        if config.exists():
+            config.unlink()
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", default=str(REPO / "build" / "V2T.exe"))
@@ -327,6 +377,10 @@ def main() -> int:
 
     # 7. the tray menu's Change hotkey window records, saves and applies a new combo
     failures += check_hotkey_dialog(app, log_paths)
+
+    # 8. at the take limit the take stops by itself and is transcribed; past
+    #    the limit audio used to be dropped silently
+    failures += check_take_limit(app, log_paths)
 
     print()
     if failures:

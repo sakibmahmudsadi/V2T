@@ -293,6 +293,25 @@ int selftest(const std::string& engine_dll) {
     pt::load_config(path, config, err);
     check(config.word_fixes.empty() && config.microphone == "Realtek",
           "removing the last word fix leaves a valid config");
+
+    // The take limit: 20 min unless set lower; more than 20 min is lowered.
+    const auto limit_after = [&](const std::string& value) {
+      pt::Config limited;
+      if (!value.empty()) {
+        FILE* out = std::fopen(path.c_str(), "wb");
+        const std::string text = "{\n  \"model_path\": \"m.gguf\",\n  \"max_buffer_seconds\": " +
+                                 value + "\n}\n";
+        if (out != nullptr) {
+          std::fwrite(text.data(), 1, text.size(), out);
+          std::fclose(out);
+        }
+        pt::load_config(path, limited, err);
+      }
+      return limited.max_buffer_seconds;
+    };
+    check(limit_after("") == 1200 && limit_after("300") == 300 && limit_after("99999") == 1200 &&
+              limit_after("1") == 5,
+          "a take lasts up to 20 min; a larger limit is lowered to it");
     DeleteFileA(path.c_str());
   }
 

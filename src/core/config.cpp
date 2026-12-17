@@ -109,6 +109,7 @@ bool load_config(const std::string& path, Config& config, std::string& err) {
 
   if (config.model_unload_seconds < 0) config.model_unload_seconds = 0;
   if (config.max_buffer_seconds < 5) config.max_buffer_seconds = 5;
+  if (config.max_buffer_seconds > kMaxTakeSeconds) config.max_buffer_seconds = kMaxTakeSeconds;
   return true;
 }
 

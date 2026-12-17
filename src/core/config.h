@@ -10,6 +10,10 @@
 
 namespace pt {
 
+// The longest take the engine was tested with (a 20 min take streamed fine;
+// beyond it the engine may refuse the whole take).
+constexpr int kMaxTakeSeconds = 1200;
+
 struct Config {
   // Absolute path of the Parakeet GGUF model.
   std::string model_path;
@@ -30,8 +34,11 @@ struct Config {
   // The worker exits this many seconds after the last transcription.
   int model_unload_seconds = 60;
 
-  // Hard cap on the captured audio, in seconds.
-  int max_buffer_seconds = 120;
+  // Longest take, in seconds. At the limit the take stops and is typed (and
+  // a notification says why). 20 minutes is the most the engine was tested
+  // with, so larger values are lowered to it. ~3.8 MB of RAM per minute while
+  // recording, given back after the take.
+  int max_buffer_seconds = 1200;
 
   // Strip filler words from the transcript.
   bool filler_removal = true;
