@@ -1,10 +1,25 @@
-/engine/
+# Build output
 /build/
 /dist/
 /logs/
-__pycache__/
-*.pyc
 *.exe
 *.o
 *.obj
+
+# Python
+__pycache__/
+*.pyc
+
+# Copied from the Handy install by tools/setup_engine.sh
+/engine/
+
+# Your own voice recordings and settings
 /corpus/
+/config.json
+
+# Claude and other AI assistant files (local only)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+/docs/superpowers/

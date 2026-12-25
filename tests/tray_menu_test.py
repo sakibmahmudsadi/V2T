@@ -14,7 +14,7 @@ touched) and clicks through the real windows:
      was in, and nowhere else (Settings has no Type again: it is in the menu).
 
 Usage:
-    python tools/tray_menu_test.py [--app build/V2T.exe]
+    python tests/tray_menu_test.py [--app build/V2T.exe]
 """
 
 import argparse

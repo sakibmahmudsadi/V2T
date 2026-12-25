@@ -7,7 +7,7 @@ process exits once the model has been idle — which is what returns the ~1 GB
 to the operating system.
 
 Usage:
-    python tools/idle_unload_test.py [--idle-seconds 5]
+    python tests/idle_unload_test.py [--idle-seconds 5]
 """
 
 import argparse
@@ -20,7 +20,6 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
 
 from controller_test import (key, press_combo, refuse_if_v2t_running,  # noqa: E402
                              VK_RCONTROL, VK_RMENU)

@@ -1,138 +1,196 @@
-<p align="center">
-  <img src="docs/media/logo.svg" width="96" height="96" alt="V2T logo">
-</p>
+# V2T: Offline Voice Typing for Windows
 
-<h1 align="center">V2T</h1>
+<div align="center">
+  <img src="docs/media/logo.svg" alt="V2T Logo" width="96" height="96">
+</div>
 
-<p align="center">
-  <b>Offline voice typing for Windows.</b><br>
-  Press a hotkey, talk, and your words are typed at the cursor, in any app.<br>
-  The speech model runs on your own computer. Nothing is ever sent anywhere.
-</p>
+Press a hotkey, talk, and your words are typed at the cursor in any app. The speech model runs on your own computer, and nothing is ever sent anywhere.
 
----
+## Overview
 
-## What it does
+V2T turns speech into typed text in three steps:
 
-- **Press Right Ctrl + Right Alt, speak, press again.** The text appears where your cursor is: email,
-  chat, Word, a code editor, a browser form. Esc cancels.
-- **Fully offline.** Transcription uses NVIDIA's **Parakeet Unified EN 0.6B** model on your disk. The
-  binaries contain no networking code at all (`tools/audit.py` checks the import tables).
-- **Clean text.** Filler words (*uh, uhm, umm, hmm, …*) are removed before typing.
-- **Shows what it is doing.** A small icon next to the clock: the V2T logo while it waits, sound bars
-  that move with your voice while it listens, pulsing dots while it writes. A red **!** with a tooltip
-  if something is wrong, such as a muted microphone.
-- **Questions end with "?".** When the model leaves the last sentence bare, *"Does it make the app
-  heavy"* becomes *"Does it make the app heavy?"*. A full stop for other sentences is one click away.
-- **Word fixes.** Teach it the words it gets wrong: *Jimini → Gemini*, *Google Collab → Colab*.
-- **Type it again.** Text landed in the wrong window? **Type again** puts it where you are.
-- **Your shortcut.** Change the hotkey by pressing the 2–3 keys you want.
-- **One Settings window.** Right-click the tray icon → **Settings…**: hotkey, punctuation and word
-  fixes in one place, every change saved at once.
-- **Out of the way.** Starts with Windows, opens no window, and uses **under 1 MB** (Task Manager)
-  while it waits. The model loads only when you speak and is released 60 seconds after your last take.
+1. Press **Right Ctrl + Right Alt** and speak.
+2. Press it again to stop.
+3. The text appears where your cursor is: email, chat, Word, a code editor or a browser form.
 
-## How a take works
+Press **Esc** to cancel a take. V2T uses NVIDIA's **Parakeet Unified EN 0.6B** speech model, loaded from your disk.
 
-1. Press the hotkey. Recording starts at once; the model loads in the background meanwhile, so you
-   never wait for it.
-2. A small mic button docks to the right edge of the screen: **grey** when the mic is quiet,
-   **green** while your voice is arriving.
-3. Press the hotkey again (or click the button). The text is typed at the cursor with `SendInput`;
-   the clipboard is never touched.
+## Features
 
-The next take starts instantly: the model stays loaded for 60 seconds after each take.
+- **Fully offline:** the programs link no networking library, and a test checks this
+- **Light when idle:** about 0.4 MB of RAM (Task Manager) and 0 % CPU while it waits
+- **Loads only when needed:** the model loads while you speak and closes 60 seconds after your last take
+- **Long takes:** up to 20 minutes, using RAM only for the time you actually speak
+- **Clean text:** removes *uh*, *uhm*, *umm* and similar filler words
+- **Question marks:** adds a missing "?" when your last sentence is a question
+- **Word fixes:** teach it the words it gets wrong, such as *Jimini → Gemini*
+- **Type again:** types your last text again if it went to the wrong window
+- **Your own hotkey:** press the 2 or 3 keys you want and save
+- **Starts with Windows:** can be turned off in Task Manager → *Startup apps*
 
-## Install
+## Screenshots
 
-V2T is built from source; there is no installer yet.
+<div align="center">
+  <img src="docs/media/settings.png" alt="V2T Settings window" width="460"><br>
+  <b>Settings</b>
+</div>
 
-**You need:** Windows 11 x64 (10 should work; untested), MinGW-w64 g++ 14 with CMake and Ninja,
-Python 3 for the tests, and an install of
-[Handy](https://github.com/cjpais/Handy) with the Parakeet model downloaded (V2T reuses Handy's
-`transcribe.dll` engine and the GGUF model file).
+The tray icon next to the clock shows what V2T is doing:
+
+| Icon | State | Meaning |
+|:---:|---|---|
+| <img src="docs/media/tray-waiting.png" alt="V2T logo" width="32"> | Waiting | Ready for the hotkey |
+| <img src="docs/media/tray-recording.png" alt="Sound bars" width="32"> | Recording | The bars move with your voice |
+| <img src="docs/media/tray-working.png" alt="Three dots" width="32"> | Writing | Turning your speech into text |
+| <img src="docs/media/tray-error.png" alt="Microphone with a red mark" width="32"> | Problem | Hover over it to see what is wrong, such as a muted microphone |
+
+## System Architecture
+
+```
+V2T.exe (always running, very small)
+    |--- Hotkey, microphone, tray icon, mic button
+    |--- Types the text at the cursor
+    |
+    |  named pipe (audio out, text back)
+    |
+V2TWorker.exe (runs only while you dictate)
+    |--- Holds the speech model (about 1.1 GB of RAM)
+    |--- Transcribes while you speak
+    |--- Exits 60 seconds after your last take
+    |
+transcribe.dll (speech engine from Handy)
+    |--- Parakeet Unified EN 0.6B (.gguf)
+```
+
+The model lives in its own process, so all of its memory goes back to Windows when it exits.
+
+## Requirements
+
+| Component | Version | Purpose |
+|---|---|---|
+| Windows | 11 x64 (10 is untested) | Operating system |
+| [Handy](https://github.com/cjpais/Handy) | with the Parakeet model downloaded | Provides the speech engine and the model file |
+| MinGW-w64 g++ | 14.2 | C++17 compiler |
+| CMake and Ninja | 3.20+ and 1.10+ | Build |
+| Git Bash | any | Runs the scripts |
+| Python | 3.9+ | Tests only |
+
+## Installation and Setup
+
+There is no installer yet, so V2T is built from source. Run these commands in Git Bash, with g++, CMake and Ninja on your `PATH`.
+
+### 1. Clone the Repository
 
 ```bash
-HANDY_DIR=/path/to/Handy bash tools/setup_engine.sh   # copy transcribe.dll + DLLs out of Handy
-cp config.example.json config.json                    # then set model_path to your .gguf
-bash tools/build_release.sh                           # -> dist/V2T/
+git clone https://github.com/sakibmahmudsadi/V2T.git
+cd V2T
+```
+
+### 2. Copy the Speech Engine
+
+Point `HANDY_DIR` at your Handy folder:
+
+```bash
+HANDY_DIR="/c/path/to/Handy" bash tools/setup_engine.sh
+```
+
+### 3. Create Your Configuration
+
+```bash
+cp config.example.json config.json
+```
+
+Open `config.json` and set `model_path` to your Parakeet `.gguf` file.
+
+### 4. Build and Run
+
+```bash
+bash tools/build_release.sh
 dist/V2T/V2T.exe
 ```
 
-The full guide, with prerequisites, every option and troubleshooting, is **[BUILD.md](BUILD.md)**.
+The finished app is in `dist/V2T/`. Rebuilding keeps your settings and log.
 
-After the first launch V2T starts with Windows. To stop that, use Task Manager → *Startup apps* →
-V2T → *Disable*. To quit, right-click the tray icon → *Quit V2T*.
+See [`docs/BUILD.md`](docs/BUILD.md) for the full build guide and troubleshooting.
 
-## Settings
+## Usage
 
-`config.json`, next to `V2T.exe`:
-
-| Key | Meaning | Default |
-|---|---|---|
-| `model_path` | the Parakeet `.gguf` file | — |
-| `engine_dir` | folder with `transcribe.dll` | `engine/` next to the exe |
-| `backend` | `cpu` or `vulkan` | `cpu` |
-| `hotkey` | keys that start and stop a take (also set from the tray menu) | `["rctrl", "ralt"]` |
-| `microphone` | part of the input device's name; `""` = the Windows default | `""` |
-| `cancel_key` | cancels the current take | `esc` |
-| `model_unload_seconds` | how long the model stays loaded after a take | `60` |
-| `max_buffer_seconds` | longest take, in seconds (at most 1200 = 20 min); at the limit the take stops, is typed, and a notification says so | `1200` |
-| `filler_removal` | remove *uh / umm / …* | `true` |
-| `question_marks` | "?" when the last sentence is a bare question (also in Settings) | `true` |
-| `full_stop` | "." when it is a bare statement (also in Settings) | `false` |
-| `word_fixes` | words to replace, e.g. `{"Jimini": "Gemini"}` (Settings → Word fixes) | `{}` |
-| `append_trailing_space` | add a space after the typed text | `true` |
-| `auto_submit` | press Enter after the text | `false` |
-| `mic_button_edge` | `right` or `left` | `right` |
-
-## Measured
-
-On a Ryzen 9 7940H laptop:
-
-| | |
+| Action | How |
 |---|---|
-| Waiting for the hotkey | **0.4 MB** (Task Manager), 0 % CPU |
-| While the model is loaded | ~1.05 GB, released 60 s after the last take |
-| Model load | ~1 s, hidden behind the recording |
-| Speed | 2.4× faster than real time while streaming |
-| Accuracy | 0.00 % word error rate against Handy's own transcripts on the test recordings |
-| Binaries | 3.0 MB + 0.9 MB, no runtime dependencies, no networking DLL |
+| Start or stop a take | **Right Ctrl + Right Alt**, or click the mic button to stop |
+| Cancel a take | **Esc** |
+| Type the last text again | Right-click the tray icon → **Type again** |
+| Change hotkey, punctuation or word fixes | Right-click the tray icon → **Settings…** |
+| Quit | Right-click the tray icon → **Quit V2T** |
 
-## How it is built
+While you record, a small mic button sits at the edge of the screen. It is grey when the mic is quiet and green while it hears you.
+
+## Configuration
+
+The common options are in the Settings window. Everything is stored in `config.json` next to `V2T.exe`:
+
+| Key | Default | Description |
+|---|---|---|
+| `model_path` | none | Path to the Parakeet `.gguf` file (required) |
+| `engine_dir` | `""` | Folder with `transcribe.dll`; empty finds the `engine` folder by itself |
+| `backend` | `cpu` | `cpu` or `vulkan` |
+| `hotkey` | `["rctrl", "ralt"]` | Keys that start and stop a take |
+| `cancel_key` | `esc` | Key that cancels a take |
+| `microphone` | `""` | Part of the microphone's name; empty uses the Windows default |
+| `model_unload_seconds` | `60` | How long the model stays loaded after a take |
+| `max_buffer_seconds` | `1200` | Longest take in seconds (1200 at most). At the limit V2T stops and types the text |
+| `filler_removal` | `true` | Remove *uh*, *umm* and similar words |
+| `question_marks` | `true` | Add a missing "?" to a question |
+| `full_stop` | `false` | Add a missing "." to other sentences |
+| `word_fixes` | `{}` | Words to replace, such as `{"Jimini": "Gemini"}` |
+| `append_trailing_space` | `true` | Add a space after the text |
+| `auto_submit` | `false` | Press Enter after the text |
+| `mic_button_edge` | `right` | Side of the screen for the mic button: `right` or `left` |
+
+## Performance
+
+Measured on a Ryzen 9 7940H laptop:
+
+| Measurement | Result |
+|---|---|
+| RAM while waiting | about 0.4 MB (Task Manager) |
+| RAM while the model is loaded | about 1.1 GB, up to about 1.6 GB on a 20-minute take |
+| Model load time | about 1 second, while you are already speaking |
+| Transcription speed | 2.4× faster than real time |
+| Accuracy | Same words as Handy on all 5 test recordings |
+
+## Project Structure
 
 ```
-V2T.exe          always on, tiny: hotkey hook, microphone, tray icon, mic button, typing
-   │  named pipe
-   ▼
-V2TWorker.exe    holds the Parakeet model while you dictate; exits when idle
-   └─ transcribe.dll → ggml → Parakeet (RNN-T, live streaming decode)
+V2T/
+├── src/
+│   ├── controller/       V2T.exe
+│   ├── worker/           V2TWorker.exe, also usable from the command line
+│   ├── core/             Settings, text rules, audio files, pipe messages
+│   ├── engine/           Connection to transcribe.dll
+│   └── platform/win32/   Hotkey, microphone, typing, tray and windows
+├── tests/                Test suites
+├── tools/                Build, setup and microphone scripts
+├── docs/                 Build guide and images
+└── config.example.json   Settings template
 ```
 
-Two processes keep the always-on part small: the 1 GB model lives only in the worker, which is
-started on your first take and exits a minute after your last.
+## Testing
 
-```
-src/core/            portable logic: JSON, config, IPC framing, WAV, text rules, tray artwork
-src/engine/          the transcribe.dll binding
-src/platform/win32/  hotkey, audio capture, typing, tray, mic button, hotkey dialog
-src/controller/      V2T.exe
-src/worker/          V2TWorker.exe (also a command line transcriber)
-tools/               build, tests, audits
+```bash
+bash tests/run_tests.sh
 ```
 
-Tests: `bash tools/run_tests.sh` runs eleven suites (quit V2T first; they press the real hotkey).
-Contributor notes are in [AGENTS.md](AGENTS.md).
+This runs eleven suites. Quit V2T first, because the tests press the real hotkey. The accuracy tests compare V2T with your own Handy recordings, so run `python tools/snapshot_corpus.py` once before them.
 
 ## Limitations
 
 - English only.
-- The text is typed when you stop, not word by word while you speak.
-- Windows running as administrator cannot receive the typed text (a Windows rule for `SendInput`).
-- A take lasts up to 20 minutes (`max_buffer_seconds`). At the limit V2T stops, types what you
-  said and tells you; press the hotkey to go on.
+- The text is typed when you stop, not word by word.
+- V2T cannot type into apps that run as administrator. This is a Windows rule.
 
 ## Credits
 
-- [Handy](https://github.com/cjpais/Handy) by CJ Pais, whose `transcribe.dll` engine V2T loads.
-- NVIDIA's Parakeet speech model, in the GGUF build published for Handy.
+- [Handy](https://github.com/cjpais/Handy) by CJ Pais, for the `transcribe.dll` speech engine
+- NVIDIA, for the Parakeet speech model

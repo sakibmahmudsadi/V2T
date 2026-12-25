@@ -6,7 +6,7 @@ fails cleanly (clear message, non-zero exit) instead of crashing, hanging, or
 silently producing nonsense.
 
 Usage:
-    python tools/edge_cases.py [--worker build/V2TWorker.exe]
+    python tests/edge_cases.py [--worker build/V2TWorker.exe]
 """
 
 import argparse
@@ -18,11 +18,10 @@ import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = (
-    Path("C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf"
-         "/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c"
-         "/parakeet-unified-en-0.6b-Q8_0.gguf")
-)
+sys.path.insert(0, str(REPO / "tools"))
+from project import model_path  # noqa: E402
+
+DEFAULT_MODEL = model_path()
 
 
 def wav_pcm16(samples, rate=16000, channels=1):

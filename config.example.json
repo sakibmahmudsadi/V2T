@@ -1,6 +1,6 @@
 {
   "model_path": "C:/Users/<you>/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf/snapshots/<hash>/parakeet-unified-en-0.6b-Q8_0.gguf",
-  "engine_dir": "engine",
+  "engine_dir": "",
   "backend": "cpu",
   "hotkey": [
     "rctrl",

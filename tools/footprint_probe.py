@@ -14,6 +14,7 @@ Usage:
     python tools/footprint_probe.py [--idle-seconds 15] [--file <wav>]
 """
 
+import os
 import argparse
 import ctypes
 import ctypes.wintypes
@@ -26,16 +27,15 @@ import wave
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = (
-    Path("C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf"
-         "/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c"
-         "/parakeet-unified-en-0.6b-Q8_0.gguf")
-)
+sys.path.insert(0, str(REPO / "tools"))
+from project import model_path  # noqa: E402
+
+DEFAULT_MODEL = model_path()
 DEFAULT_FILE = None  # resolved at runtime: Handy prunes old recordings
 
 
 def newest_recording():
-    recordings = Path("C:/Users/SADI/AppData/Roaming/com.pais.handy/recordings")
+    recordings = Path(os.environ["APPDATA"]) / "com.pais.handy" / "recordings"
     wavs = sorted(recordings.glob("*.wav"), key=lambda p: p.stat().st_mtime)
     return wavs[-1] if wavs else None
 

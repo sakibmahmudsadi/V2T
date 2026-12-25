@@ -10,10 +10,10 @@ that:
   3. pressing it again stops the recording and the button goes away,
   4. the log records the state transitions.
 
-The audio path itself is covered by tools/ipc_test.py with a real recording.
+The audio path itself is covered by tests/ipc_test.py with a real recording.
 
 Usage:
-    python tools/controller_test.py [--app build/V2T.exe]
+    python tests/controller_test.py [--app build/V2T.exe]
 """
 
 import argparse

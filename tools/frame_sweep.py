@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
+sys.path[:0] = [str(REPO / "tests"), str(REPO / "tools")]
 
 from corpus_check import DEFAULT_MODEL, word_error_rate  # noqa: E402
 from snapshot_corpus import CORPUS, load_corpus  # noqa: E402

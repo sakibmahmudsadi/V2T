@@ -11,28 +11,22 @@ regression guard: if the word error rate climbs above the threshold, something
 in the engine binding or the text rules broke.
 
 Usage:
-    python tools/corpus_check.py [--worker build/V2TWorker.exe]
+    python tests/corpus_check.py [--worker build/V2TWorker.exe]
                                  [--model <gguf>] [--threshold 5.0]
                                  [--corpus corpus]
 """
 
 import argparse
-import os
 import subprocess
 import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO / "tools"))
-
+from project import model_path  # noqa: E402
 from snapshot_corpus import CORPUS, load_corpus  # noqa: E402
 
-DEFAULT_MODEL = (
-    Path(os.environ.get("USERPROFILE", "C:/Users/SADI"))
-    / ".cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf"
-    / "snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c"
-    / "parakeet-unified-en-0.6b-Q8_0.gguf"
-)
+DEFAULT_MODEL = model_path()
 
 
 def word_error_rate(reference: str, hypothesis: str) -> float:

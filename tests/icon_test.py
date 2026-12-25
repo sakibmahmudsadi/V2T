@@ -5,7 +5,7 @@ The button and the tray icon are the app's only visible elements, so a broken
 icon has to be caught by a test rather than by the user.
 
 Usage:
-    python tools/icon_test.py [--app build/V2T.exe]
+    python tests/icon_test.py [--app build/V2T.exe]
 """
 
 import argparse

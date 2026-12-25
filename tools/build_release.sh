@@ -32,8 +32,11 @@ cp engine/*.dll "$DIST/engine/"
 if [ -f "$KEEP/config.json" ]; then
   cp "$KEEP/config.json" "$DIST/"
   echo "kept your config.json"
-else
+elif [ -f config.json ]; then
   cp config.json "$DIST/"
+else
+  cp config.example.json "$DIST/config.json"
+  echo "set model_path in $DIST/config.json before starting V2T"
 fi
 [ -d "$KEEP/logs" ] && cp -r "$KEEP/logs" "$DIST/"
 rm -rf "$KEEP"
