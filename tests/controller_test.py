@@ -271,6 +271,44 @@ def check_take_limit(app: Path, log_paths) -> int:
     return failures
 
 
+def check_no_microphone(app: Path, log_paths) -> int:
+    """When the microphone cannot be opened, the model must not be loaded."""
+    import json
+    config = app.parent / "config_nomic_test.json"
+    base = json.loads((REPO / "config.json").read_text(encoding="utf-8"))
+    base["microphone"] = "no such microphone (V2T test)"
+    config.write_text(json.dumps(base, indent=2), encoding="utf-8")
+    failures = 0
+
+    def report(ok, what):
+        nonlocal failures
+        print(f"  {'ok  ' if ok else 'FAIL'} {what}")
+        if not ok:
+            failures += 1
+
+    for path in log_paths:
+        if path.exists():
+            path.unlink()
+    process = subprocess.Popen([str(app), "--config", str(config)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        wait_for_log(log_paths, "tray icon created", 10)
+        press_combo()
+        report(wait_for_log(log_paths, "cannot start the microphone", 5),
+               "a microphone that cannot be opened is reported")
+        loaded = wait_for_log(log_paths, "model ready", 6)
+        report(not loaded, "the model is not loaded without a microphone")
+    finally:
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+        if config.exists():
+            config.unlink()
+    return failures
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--app", default=str(REPO / "build" / "V2T.exe"))
@@ -381,6 +419,9 @@ def main() -> int:
     # 8. at the take limit the take stops by itself and is transcribed; past
     #    the limit audio used to be dropped silently
     failures += check_take_limit(app, log_paths)
+
+    # 9. no microphone, no model: a failed start used to load ~1.1 GB anyway
+    failures += check_no_microphone(app, log_paths)
 
     print()
     if failures:
