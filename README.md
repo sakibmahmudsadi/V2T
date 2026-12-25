@@ -194,3 +194,9 @@ This runs eleven suites. Quit V2T first, because the tests press the real hotkey
 
 - [Handy](https://github.com/cjpais/Handy) by CJ Pais, for the `transcribe.dll` speech engine
 - NVIDIA, for the Parakeet speech model
+
+## License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+
+**Exception:** the speech engine from Handy and NVIDIA's Parakeet model are not part of this repository and have their own licenses.
