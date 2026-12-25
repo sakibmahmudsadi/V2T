@@ -408,8 +408,14 @@ void worker_thread_main() {
       continue;
     }
 
-    // New audio to send.
-    flush_audio();
+    // New audio to send. Only once the take has been handed over: while the
+    // microphone is still opening, the worker has no stream to put it in.
+    bool capturing = false;
+    {
+      std::lock_guard<std::mutex> lock(g_shared.mutex);
+      capturing = g_shared.capturing && !g_shared.start_requested;
+    }
+    if (capturing) flush_audio();
   }
 
   g_worker.stop();
@@ -673,11 +679,10 @@ void start_dictation() {
     g_shared.buffer.clear();
     g_shared.sent = 0;
     g_shared.overflow = false;
-    g_shared.capturing = true;
-    g_shared.start_requested = true;
   }
-  g_shared.cv.notify_all();
 
+  // The microphone first: without one there is nothing to transcribe, so the
+  // model must not be loaded (~1.1 GB).
   std::string error;
   if (!g_audio.start(&on_audio, g_config.microphone, error)) {
     PT_ERROR("cannot start the microphone: " + error);
@@ -688,10 +693,15 @@ void start_dictation() {
     return;
   }
 
+  // The microphone is open: now ask the worker thread for the model. Audio
+  // that arrives before it is ready waits in the buffer.
   {
     std::lock_guard<std::mutex> lock(g_shared.mutex);
+    g_shared.capturing = true;
+    g_shared.start_requested = true;
     g_shared.last_activity = std::chrono::steady_clock::now();
   }
+  g_shared.cv.notify_all();
   g_last_voice_time = static_cast<double>(GetTickCount64());
   g_silence_reported = false;
   g_shared.state = AppState::Recording;
