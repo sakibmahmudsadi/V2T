@@ -102,7 +102,7 @@ bool Engine::load(const std::string& dll_path, int backend, std::string& err) {
   // caches the environment when the DLL loads. A value set here therefore
   // only takes effect if the variable already existed when the *process*
   // started — the controller sets it in the worker's environment when it
-  // spawns the worker (see AGENTS.md, "Backend mask").
+  // spawns the worker.
 #endif
 
 #if defined(_WIN32)

@@ -13,13 +13,14 @@
 #                         ggml Silero VAD (v6.2) is what we use.
 set -euo pipefail
 
-HANDY_DIR="${HANDY_DIR:-W:/TOOLS/portable app/Handy}"
+HANDY_DIR="${HANDY_DIR:-}"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEST="$HERE/engine"
 
-if [ ! -d "$HANDY_DIR" ]; then
-  echo "error: Handy install not found at '$HANDY_DIR'" >&2
-  echo "       set HANDY_DIR=/path/to/Handy and re-run" >&2
+if [ ! -f "$HANDY_DIR/transcribe.dll" ]; then
+  echo "error: no transcribe.dll in HANDY_DIR ('$HANDY_DIR')" >&2
+  echo "       run: HANDY_DIR=\"/path/to/Handy\" bash tools/setup_engine.sh" >&2
+  echo "       (the engine folder of a V2T release works too)" >&2
   exit 1
 fi
 

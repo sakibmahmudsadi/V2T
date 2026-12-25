@@ -6,7 +6,7 @@ the controller uses, and streams a real recording through it. It proves the
 whole offline path: framed IPC, model load, live streaming decode, finalize.
 
 Usage:
-    python tools/ipc_test.py [--worker build/V2TWorker.exe]
+    python tests/ipc_test.py [--worker build/V2TWorker.exe]
                               [--model <gguf>] [--file <wav>]
 """
 
@@ -14,7 +14,6 @@ import argparse
 import ctypes
 import ctypes.wintypes
 import json
-import os
 import struct
 import subprocess
 import sys
@@ -23,13 +22,11 @@ import wave
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-DEFAULT_MODEL = (
-    Path("C:/Users/SADI/.cache/huggingface/hub/models--handy-computer--parakeet-unified-en-0.6b-gguf"
-         "/snapshots/7e948f21b7bdbac698d3318db9d350f1096f3b6c"
-         "/parakeet-unified-en-0.6b-Q8_0.gguf")
-)
 sys.path.insert(0, str(REPO / "tools"))
+from project import model_path  # noqa: E402
 from snapshot_corpus import reference_recording  # noqa: E402
+
+DEFAULT_MODEL = model_path()
 
 PIPE_ACCESS_DUPLEX = 0x00000003
 PIPE_TYPE_BYTE = 0x00000000

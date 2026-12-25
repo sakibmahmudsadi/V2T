@@ -8,7 +8,7 @@ the microphone. This runs many start/stop cycles and counts the presses the
 app ignored.
 
 Usage:
-    python tools/hotkey_stress.py [--app build/V2T.exe] [--cycles 12]
+    python tests/hotkey_stress.py [--app build/V2T.exe] [--cycles 12]
 """
 
 import argparse

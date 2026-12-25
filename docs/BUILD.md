@@ -1,8 +1,7 @@
 # V2T — build & rebuild guide
 
 Everything you need to build V2T from scratch on any Windows machine, and to rebuild it
-after a change. Written for a human, not for an agent (the agent rules live in
-[`AGENTS.md`](AGENTS.md)).
+after a change. For a short introduction, see the [README](../README.md).
 
 ---
 
@@ -47,15 +46,12 @@ Handy. `tools/setup_engine.sh` copies the payload out:
 
 ```bash
 cd /path/to/V2T
-bash tools/setup_engine.sh
+HANDY_DIR="/path/to/Handy" bash tools/setup_engine.sh
 ```
 
-It copies from `W:/TOOLS/portable app/Handy` by default (21 files: `transcribe.dll`,
-`ggml*.dll`, `msvcp140*.dll`, `vcruntime140*.dll`). Point it elsewhere with:
-
-```bash
-HANDY_DIR=/path/to/any/folder/that/has/the/dlls bash tools/setup_engine.sh
-```
+`HANDY_DIR` is the folder that holds `transcribe.dll`. The script copies `transcribe.dll`,
+`ggml*.dll`, `msvcp140*.dll` and `vcruntime140*.dll`, and stops with an error if the engine is not
+there.
 
 > **If you no longer have Handy installed:** any V2T release folder contains the same
 > payload — `dist/V2T/engine/`. Keep that folder (or a copy of it) and use it as `HANDY_DIR`.
@@ -82,7 +78,7 @@ config at it.
 cd /path/to/V2T
 
 # 1. engine payload (once, or after the DLLs change)
-bash tools/setup_engine.sh
+HANDY_DIR="/path/to/Handy" bash tools/setup_engine.sh
 
 # 2. configure + build
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
@@ -215,7 +211,7 @@ Right-click the mic button quits the app.
 | Key | Meaning | Default |
 |---|---|---|
 | `model_path` | absolute path to the Parakeet GGUF | your HF cache path |
-| `engine_dir` | folder holding `transcribe.dll` | `engine/` next to the exe |
+| `engine_dir` | folder holding `transcribe.dll`; `""` = `engine/` next to the exe, or one level up when run from `build/` | `""` |
 | `backend` | `cpu` or `vulkan` | `cpu` |
 | `hotkey` | keys that toggle dictation (names: `rctrl lctrl ctrl ralt lalt alt rshift lshift shift lwin rwin`, `a`–`z`, `0`–`9`, `f1`–`f24`, `space tab enter insert delete home end pageup pagedown up down left right capslock menu pause scrolllock`; plain `ctrl`/`alt`/`shift` match either side) | `["rctrl", "ralt"]` |
 | `microphone` | substring of the capture device name (`""` = the system default) | `""` |
@@ -223,9 +219,9 @@ Right-click the mic button quits the app.
 | `model_unload_seconds` | when the worker releases the model | `60` |
 | `max_buffer_seconds` | longest take; at the limit the take stops, is typed, and a tray notification says so. At most 1200 (20 min, the longest the engine was tested with). ~3.8 MB of RAM per minute while recording, given back after | `1200` |
 | `filler_removal` | strip `uh uhm umm uhh uhhh ehh ehm ahm hmm hm mmm um ah eh` | `true` |
-| `question_marks` | "?" on a bare last sentence that is a question (tray menu) | `true` |
-| `full_stop` | "." on a bare last sentence that is not (tray menu) | `false` |
-| `word_fixes` | `{"Jimini": "Gemini"}` — words to replace (tray menu → Word fixes…) | `{}` |
+| `question_marks` | "?" on a bare last sentence that is a question (Settings) | `true` |
+| `full_stop` | "." on a bare last sentence that is not (Settings) | `false` |
+| `word_fixes` | `{"Jimini": "Gemini"}` — words to replace (Settings → Word fixes) | `{}` |
 | `append_trailing_space` | add a space after the typed text | `true` |
 | `auto_submit` | send Enter after the text | `false` |
 | `mic_button_edge` | `right` or `left` | `right` |
@@ -253,8 +249,10 @@ build/V2T.exe --render-icon mic.bmp                                  # write the
 
 ## 7. Tests
 
+The tests read the model path from your `config.json` (`V2T_MODEL` overrides it).
+
 ```bash
-bash tools/run_tests.sh
+bash tests/run_tests.sh
 ```
 
 Builds and runs everything. **Quit V2T first** (tray icon → *Quit V2T*): the controller tests press
@@ -263,23 +261,23 @@ the real hotkey, which a running V2T would act on, so they refuse to start while
 | Suite | What it proves |
 |---|---|
 | `V2TWorker.exe --selftest` | WAV decoding, resampling, filler rules, engine ABI version and struct sizes |
-| `tools/corpus_check.py` | the transcripts match Handy's own, word for word (golden corpus) |
-| `tools/edge_cases.py` | 13 malformed inputs fail cleanly instead of crashing |
-| `tools/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
-| `tools/silence_test.py` | the live stream never hangs on silence |
-| `tools/controller_test.py` | the hotkey shows and hides the mic button, the model is loaded only once, and stopping the microphone replays no stale audio (`V2T.exe --capture-check`) |
-| `tools/tray_menu_test.py` | the tray switches and Word fixes save to config.json, and "Type again" types into the window you were in |
-| `tools/hotkey_stress.py` | every hotkey press starts or stops a take (many quick cycles), and V2T never holds up the keyboard for more than 100 ms |
-| `tools/idle_unload_test.py` | the worker exits when the model goes idle |
-| `tools/icon_test.py` | the mic button renders a real glyph |
-| `tools/audit.py` | neither binary links a networking DLL |
+| `tests/corpus_check.py` | the transcripts match Handy's own, word for word (golden corpus) |
+| `tests/edge_cases.py` | 13 malformed inputs fail cleanly instead of crashing |
+| `tests/ipc_test.py` | the controller ↔ worker protocol works end to end with real audio |
+| `tests/silence_test.py` | the live stream never hangs on silence |
+| `tests/controller_test.py` | the hotkey shows and hides the mic button, the model is loaded only once, and stopping the microphone replays no stale audio (`V2T.exe --capture-check`) |
+| `tests/tray_menu_test.py` | the tray switches and Word fixes save to config.json, and "Type again" types into the window you were in |
+| `tests/hotkey_stress.py` | every hotkey press starts or stops a take (many quick cycles), and V2T never holds up the keyboard for more than 100 ms |
+| `tests/idle_unload_test.py` | the worker exits when the model goes idle |
+| `tests/icon_test.py` | the mic button renders a real glyph |
+| `tests/audit.py` | neither binary links a networking DLL |
 
 Useful extras:
 
 ```bash
 python tools/snapshot_corpus.py # copy Handy's recordings + transcripts into corpus/
 python tools/frame_sweep.py     # how the stream frame size affects the accuracy
-python tools/corpus_check.py    # per-recording word error rate
+python tests/corpus_check.py    # per-recording word error rate
 python tools/mic_state.py       # is the microphone muted / at zero volume?
 python tools/mic_state.py --unmute   # unmute it
 python tools/mic_probe.py       # the actual signal level the microphone delivers
@@ -308,7 +306,7 @@ python tools/snapshot_corpus.py    # copies every Handy recording that has a tra
 ```
 
 It is additive — re-run it to keep new recordings. On a fresh clone the corpus is empty and
-`tools/run_tests.sh` stops with "no corpus" until you run it. The single-file tests (IPC, audit)
+`tests/run_tests.sh` stops with "no corpus" until you run it. The single-file tests (IPC, audit)
 use the longest recording in the corpus.
 
 ---
@@ -330,12 +328,10 @@ src/platform/win32/  hotkey · audio (waveIn) · typing (SendInput) · mic butto
 src/controller/      the always-on process
 src/worker/          the model host: CLI mode and server mode
 engine/              runtime DLLs (git-ignored)
-tools/               build + test scripts
-docs/                the design spec and the implementation plans
+tests/               the test suites (run_tests.sh runs them all)
+tools/               build, setup, microphone and measuring scripts
+docs/                this guide and the README images
 ```
-
-Read `docs/superpowers/specs/2026-11-14-v2t-offline-dictation-design.md` for the design and
-the reasoning behind it, and `docs/superpowers/plans/` for the step-by-step plans.
 
 ### The flow of one dictation
 
@@ -358,7 +354,7 @@ hotkey again
 cd /path/to/V2T
 export PATH="/c/mingw64/bin:$PATH"      # if cmake is not on PATH
 cmake --build build                      # incremental, seconds
-bash tools/run_tests.sh                  # make sure nothing broke
+bash tests/run_tests.sh                  # make sure nothing broke
 bash tools/build_release.sh              # refresh dist/V2T/
 git add -A && git commit -m "..." && git push
 ```
@@ -380,7 +376,7 @@ rm -rf build && bash tools/build_release.sh
 | `cannot load engine DLL ... (Windows error 126)` | `engine/` is missing or incomplete | `bash tools/setup_engine.sh` |
 | `parakeet: failed to initialize CPU backend` | the engine was not asked to register backends | should not happen; check you rebuilt after the fix in `src/engine/transcribe_api.cpp` |
 | `no model_path in config.json` | the config is missing or empty | copy `config.example.json` to `config.json` and set `model_path` |
-| The mic button never appears | the hotkey is taken by another program | right-click the tray icon → *Change hotkey…*, or edit `hotkey` in `config.json` (e.g. `["ralt","rshift"]`) |
+| The mic button never appears | the hotkey is taken by another program | right-click the tray icon → *Settings…* → *Change…*, or edit `hotkey` in `config.json` (e.g. `["ralt","rshift"]`) |
 | Nothing is transcribed, "no sound from the microphone" | the input device is muted, muted in hardware, or the wrong device | `python tools/mic_state.py` shows the state, `python tools/mic_state.py --unmute` unmutes it, `python tools/mic_probe.py` shows the level. Set `microphone` in `config.json` to pick the device (e.g. `"Realtek"`) |
 | The button stays grey while you speak | the mic is muted or the wrong device | Windows → Settings → System → Sound → Input; check the level meter in the log |
 | Nothing is typed | the target window is elevated | `SendInput` cannot reach admin windows — use a normal window |
@@ -418,12 +414,12 @@ Branch `main`. Commit style: `feat(scope): …`, `fix(scope): …`, `chore(scope
 git clone https://github.com/sakibmahmudsadi/V2T.git
 cd V2T
 export PATH="/c/mingw64/bin:$PATH"
-bash tools/setup_engine.sh                       # needs the Handy install or a dist/V2T/engine copy
+HANDY_DIR="/path/to/Handy" bash tools/setup_engine.sh   # or a dist/V2T/engine copy
 cp config.example.json config.json              # then edit model_path
 python tools/snapshot_corpus.py                 # the golden corpus (needs Handy's recordings)
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
-bash tools/run_tests.sh
+bash tests/run_tests.sh
 bash tools/build_release.sh
 dist/V2T/V2T.exe
 ```

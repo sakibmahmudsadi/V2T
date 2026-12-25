@@ -1070,7 +1070,13 @@ int main(int argc, char** argv) {
     return 2;
   }
   if (g_config.engine_dir.empty()) {
+    // Next to the exe in a release, one level up when run from build/.
     g_config.engine_dir = pt::win32::join_path(exe_dir, "engine");
+    const std::string parent = pt::win32::join_path(exe_dir, "..\\engine");
+    if (!file_exists(pt::win32::join_path(g_config.engine_dir, "transcribe.dll")) &&
+        file_exists(pt::win32::join_path(parent, "transcribe.dll"))) {
+      g_config.engine_dir = parent;
+    }
   }
 
   // The log lives in a folder next to the executable.

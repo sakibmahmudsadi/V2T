@@ -9,7 +9,7 @@ Memory probe: runs the worker and reports its peak working set, so the RAM
 budget in the spec is backed by a number rather than an estimate.
 
 Usage:
-    python tools/audit.py [--worker build/V2TWorker.exe]
+    python tests/audit.py [--worker build/V2TWorker.exe]
 """
 
 import argparse

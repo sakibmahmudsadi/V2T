@@ -6,7 +6,7 @@ RNN-T streaming decoder must return from stream_feed() for silent audio too,
 otherwise the controller would block forever on the pipe.
 
 Usage:
-    python tools/silence_test.py [--seconds 5]
+    python tests/silence_test.py [--seconds 5]
 """
 
 import argparse
@@ -18,7 +18,6 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(REPO / "tools"))
 
 from ipc_test import (DEFAULT_MODEL, kernel32, read_json, write_frame)  # noqa: E402
 
