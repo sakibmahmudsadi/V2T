@@ -60,8 +60,6 @@ struct Config {
   // Send Enter after the text.
   bool auto_submit = false;
 
-  // Which screen edge the mic button docks to: "right" or "left".
-  std::string mic_button_edge = "right";
 
   // Log file (relative to the executable folder).
   std::string log_path = "logs/v2t.log";

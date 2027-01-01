@@ -41,7 +41,7 @@ fi
 [ -d "$KEEP/logs" ] && cp -r "$KEEP/logs" "$DIST/"
 rm -rf "$KEEP"
 cp config.example.json "$DIST/"
-cp README.md "$DIST/"
+
 
 echo "release -> $DIST"
 ls -la "$DIST"

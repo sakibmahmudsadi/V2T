@@ -1,0 +1,16 @@
+V2T includes work by others.
+
+Speech model: Parakeet Unified EN 0.6B (GGUF, Q8_0)
+  Licensed by NVIDIA Corporation under the NVIDIA Open Model License
+  https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/
+  GGUF version: https://huggingface.co/handy-computer/parakeet-unified-en-0.6b-gguf
+
+Speech engine: transcribe.cpp (transcribe.dll), MIT License
+  https://github.com/handy-computer/transcribe.cpp
+
+ggml (ggml*.dll), MIT License
+  https://github.com/ggml-org/ggml
+
+Microsoft Visual C++ Runtime (msvcp140*.dll, vcruntime140*.dll)
+  Redistributed under the Microsoft Visual Studio license terms
+Full licence texts: the licenses folder.

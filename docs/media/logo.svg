@@ -1,12 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="V2T logo">
   <title>V2T</title>
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#4F46E5"/>
-      <stop offset="1" stop-color="#0EA5A4"/>
-    </linearGradient>
-  </defs>
-  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect width="128" height="128" rx="28" fill="#000"/>
   <!-- the glyph from src/core/tray_art.cpp logo(), unit square mapped to 14..114 -->
   <g transform="translate(14 14)" fill="none" stroke="#fff" stroke-width="9.5">
     <g stroke-linecap="round">

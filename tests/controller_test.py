@@ -6,7 +6,7 @@ keystroke is seen by the low-level hook exactly like a real one), and checks
 that:
 
   1. the controller starts and installs the hook,
-  2. the hotkey creates the mic button (the app's only visible element),
+  2. the hotkey starts a take (the hidden window's title says so),
   3. pressing it again stops the recording and the button goes away,
   4. the log records the state transitions.
 
@@ -93,16 +93,18 @@ def wait_for_log(log_paths, needle, timeout=15.0):
     return False
 
 
-def find_mic_button():
-    """True when the mic button window exists *and* is on screen.
+def take_running():
+    """True while the controller records or transcribes.
 
-    The window is created once and hidden between takes, so existence alone
-    proves nothing — visibility does.
+    Its hidden window carries the state as its title: waiting, recording or
+    transcribing.
     """
-    handle = user32.FindWindowW("V2TMicButton", None)
+    handle = user32.FindWindowW("V2TController", None)
     if not handle:
         return False
-    return user32.IsWindowVisible(handle) != 0
+    title = ctypes.create_unicode_buffer(32)
+    user32.GetWindowTextW(ctypes.c_void_p(handle), title, 32)
+    return title.value in ("recording", "transcribing")
 
 
 def refuse_if_v2t_running() -> None:
@@ -196,20 +198,20 @@ def check_hotkey_dialog(app: Path, log_paths) -> int:
                    "config.json gets the new hotkey, every other setting unchanged")
 
             press_combo()  # the old Right Ctrl + Right Alt must do nothing now
-            report(not wait_until(find_mic_button, 1.5), "the old hotkey no longer starts a take")
+            report(not wait_until(take_running, 1.5), "the old hotkey no longer starts a take")
             key(VK_RCONTROL)
             key(VK_RSHIFT)
             time.sleep(0.05)
             key(VK_RSHIFT, up=True)
             key(VK_RCONTROL, up=True)
-            report(wait_until(find_mic_button, 5), "the new hotkey starts a take")
+            report(wait_until(take_running, 5), "the new hotkey starts a take")
             time.sleep(0.8)
             key(VK_RCONTROL)
             key(VK_RSHIFT)
             time.sleep(0.05)
             key(VK_RSHIFT, up=True)
             key(VK_RCONTROL, up=True)
-            wait_until(lambda: not find_mic_button(), 10)
+            wait_until(lambda: not take_running(), 10)
     finally:
         process.terminate()
         try:
@@ -244,22 +246,22 @@ def check_take_limit(app: Path, log_paths) -> int:
     try:
         wait_for_log(log_paths, "tray icon created", 10)
         press_combo()
-        report(wait_until(find_mic_button, 5), "a take starts (limit set to 5 s)")
+        report(wait_until(take_running, 5), "a take starts (limit set to 5 s)")
         started = time.monotonic()
         stopped = wait_for_log(log_paths, "reached the 5-second limit", 12)
         took = time.monotonic() - started
         report(stopped and 4.0 <= took <= 9.0,
                f"the take stops by itself at the limit ({took:.1f} s)")
-        report(wait_until(lambda: not find_mic_button(), 30),
+        report(wait_until(lambda: not take_running(), 30),
                "the take is transcribed, not dropped")
         # Idle again: the hotkey starts a new take as usual
         finished = wait_until(lambda: "typed:" in read_log(log_paths) or
                               "nothing was transcribed" in read_log(log_paths), 60)
         press_combo()
-        report(finished and wait_until(find_mic_button, 5), "the next take starts normally")
+        report(finished and wait_until(take_running, 5), "the next take starts normally")
         time.sleep(0.8)
         press_combo()
-        wait_until(lambda: not find_mic_button(), 10)
+        wait_until(lambda: not take_running(), 10)
     finally:
         process.terminate()
         try:
@@ -335,15 +337,15 @@ def main() -> int:
             sys.exit(f"error: the controller exited immediately ({process.returncode})\n"
                      f"{out}\n{err}")
 
-        # 1. the hotkey creates the mic button
+        # 1. the hotkey starts a take
         press_combo()
         appeared = False
         for _ in range(40):
             time.sleep(0.1)
-            if find_mic_button():
+            if take_running():
                 appeared = True
                 break
-        print(f"  {'ok  ' if appeared else 'FAIL'} the hotkey shows the mic button")
+        print(f"  {'ok  ' if appeared else 'FAIL'} the hotkey starts a take")
         if not appeared:
             failures += 1
 
@@ -353,10 +355,10 @@ def main() -> int:
         disappeared = False
         for _ in range(60):
             time.sleep(0.1)
-            if not find_mic_button():
+            if not take_running():
                 disappeared = True
                 break
-        print(f"  {'ok  ' if disappeared else 'FAIL'} the hotkey again stops and hides it")
+        print(f"  {'ok  ' if disappeared else 'FAIL'} the hotkey again ends the take")
         if not disappeared:
             failures += 1
 

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(V2T CXX)
+project(V2T CXX RC)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -34,7 +34,7 @@ if(WIN32)
 endif()
 
 # ---------------------------------------------------------------------------
-# ptwin32 — the Windows backends (hotkey, capture, typing, mic button).
+# ptwin32 — the Windows backends (hotkey, capture, typing, tray, windows).
 # ---------------------------------------------------------------------------
 add_library(ptwin32 STATIC
   src/platform/win32/audio.cpp
@@ -43,8 +43,6 @@ add_library(ptwin32 STATIC
   src/platform/win32/hotkey_dialog.cpp
   src/platform/win32/words_dialog.cpp
   src/platform/win32/settings_dialog.cpp
-  src/platform/win32/mic_button.cpp
-  src/platform/win32/mic_glyph.cpp
   src/platform/win32/paths.cpp
   src/platform/win32/tray.cpp
   src/platform/win32/typing.cpp
@@ -61,6 +59,7 @@ endif()
 # ---------------------------------------------------------------------------
 add_executable(V2TWorker
   src/worker/main.cpp
+  src/platform/win32/v2t.rc
 )
 target_include_directories(V2TWorker PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 # ptwin32 depends on ptcore, so it comes first for the static linker.
@@ -71,6 +70,7 @@ target_link_libraries(V2TWorker PRIVATE ptwin32 ptcore)
 # ---------------------------------------------------------------------------
 add_executable(V2T
   src/controller/main.cpp
+  src/platform/win32/v2t.rc
 )
 target_include_directories(V2T PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/src)
 target_link_libraries(V2T PRIVATE ptwin32 ptcore)

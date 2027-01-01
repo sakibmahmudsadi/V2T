@@ -97,9 +97,6 @@ bool load_config(const std::string& path, Config& config, std::string& err) {
   if (const json::Value* value = root->find("auto_submit")) {
     config.auto_submit = value->as_bool(config.auto_submit);
   }
-  if (const json::Value* value = root->find("mic_button_edge")) {
-    config.mic_button_edge = value->as_string(config.mic_button_edge);
-  }
   if (const json::Value* value = root->find("log_path")) {
     config.log_path = value->as_string(config.log_path);
   }
@@ -131,7 +128,6 @@ bool save_config(const std::string& path, const Config& config, std::string& err
   json::set(root, "filler_removal", json::make_bool(config.filler_removal));
   json::set(root, "append_trailing_space", json::make_bool(config.append_trailing_space));
   json::set(root, "auto_submit", json::make_bool(config.auto_submit));
-  json::set(root, "mic_button_edge", json::make_string(config.mic_button_edge));
   json::set(root, "log_path", json::make_string(config.log_path));
   json::set(root, "log_level", json::make_string(config.log_level));
 
@@ -157,7 +153,6 @@ bool save_config(const std::string& path, const Config& config, std::string& err
   file << "  \"append_trailing_space\": " << (config.append_trailing_space ? "true" : "false")
        << ",\n";
   file << "  \"auto_submit\": " << (config.auto_submit ? "true" : "false") << ",\n";
-  file << "  \"mic_button_edge\": " << json::quote(config.mic_button_edge) << ",\n";
   file << "  \"log_path\": " << json::quote(config.log_path) << ",\n";
   file << "  \"log_level\": " << json::quote(config.log_level) << "\n";
   file << "}\n";

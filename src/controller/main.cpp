@@ -1,10 +1,10 @@
 // V2T controller — the always-on process.
 //
-// Right Ctrl + Right Alt starts recording; press it again (or click the mic
-// button) to stop, and the finished text is typed at the cursor.
+// Right Ctrl + Right Alt starts recording; press it again to stop, and the
+// finished text is typed at the cursor.
 //
 // This process never loads the model. It watches the hotkey, captures the
-// microphone into a buffer, shows the one mic button, and hands the audio to
+// microphone into a buffer, shows its state in the tray, and hands the audio to
 // the worker process, which owns the model. When the model has been idle for
 // `model_unload_seconds`, the worker exits and its memory goes back to the OS.
 //
@@ -37,7 +37,6 @@
 #include "platform/win32/audio.h"
 #include "platform/win32/hotkey.h"
 #include "platform/win32/hotkey_dialog.h"
-#include "platform/win32/mic_button.h"
 #include "platform/win32/autostart.h"
 #include "platform/win32/paths.h"
 #include "platform/win32/tray.h"
@@ -53,8 +52,6 @@ namespace json = pt::json;
 namespace ipc = pt::ipc;
 
 constexpr UINT WM_APP_TOGGLE = WM_APP + 1;
-constexpr UINT WM_APP_STOP = WM_APP + 2;
-constexpr UINT WM_APP_QUIT = WM_APP + 3;
 constexpr UINT WM_APP_RESULT = WM_APP + 4;
 constexpr UINT WM_APP_CANCEL = WM_APP + 5;
 constexpr UINT WM_APP_TRIM = WM_APP + 6;
@@ -129,7 +126,6 @@ HWND g_window = nullptr;
 pt::Config g_config;
 pt::win32::HotkeyListener g_hotkey;
 pt::win32::AudioCapture g_audio;
-pt::win32::MicButton g_mic;
 pt::win32::TrayIcon g_tray;
 pt::win32::HotkeyDialog g_hotkey_dialog;
 std::string g_config_path;  // the file the tray menu's settings are written to
@@ -433,6 +429,15 @@ void set_tray(pt::win32::TrayState state, const std::string& tooltip) {
   g_tray.set_state(state, tooltip);
 }
 
+// The hidden window's title says what V2T is doing. Nobody sees it; scripts and
+// the tests read it to know whether a take is running.
+void set_app_state(AppState state) {
+  g_shared.state = state;
+  SetWindowTextW(g_window, state == AppState::Recording  ? L"recording"
+                           : state == AppState::Decoding ? L"transcribing"
+                                                         : L"waiting");
+}
+
 // Gives memory back to Windows between takes. The audio buffer is released
 // (clear() keeps its capacity: ~4 MB a minute of speech), and the working set
 // is trimmed so the always-on controller does not sit on pages it touched
@@ -690,10 +695,8 @@ void start_dictation() {
   std::string error;
   if (!g_audio.start(&on_audio, g_config.microphone, error)) {
     PT_ERROR("cannot start the microphone: " + error);
-    g_shared.state = AppState::Idle;
+    set_app_state(AppState::Idle);
     set_tray(pt::win32::TrayState::Error, "V2T — no microphone");
-    g_mic.show(g_config.mic_button_edge, error);
-    g_mic.set_state(pt::win32::MicButtonState::Attention, error);
     return;
   }
 
@@ -708,13 +711,8 @@ void start_dictation() {
   g_shared.cv.notify_all();
   g_last_voice_time = static_cast<double>(GetTickCount64());
   g_silence_reported = false;
-  g_shared.state = AppState::Recording;
+  set_app_state(AppState::Recording);
   set_tray(pt::win32::TrayState::Recording, "V2T — recording");
-  std::string show_error;
-  if (!g_mic.show(g_config.mic_button_edge, show_error)) {
-    PT_ERROR("cannot show the mic button: " + show_error);
-  }
-  g_mic.set_state(pt::win32::MicButtonState::Idle, "recording");
   PT_INFO("recording started");
   refresh_settings();
 }
@@ -732,9 +730,8 @@ void stop_dictation(bool cancelled) {
   }
   g_shared.cv.notify_all();
 
-  g_shared.state = AppState::Decoding;
+  set_app_state(AppState::Decoding);
   set_tray(pt::win32::TrayState::Working, cancelled ? "V2T — cancelled" : "V2T — transcribing");
-  g_mic.set_state(pt::win32::MicButtonState::Working, cancelled ? "cancelled" : "transcribing");
   refresh_settings();
 }
 
@@ -745,7 +742,7 @@ void type_result(const std::string& text) {
   std::string error;
   if (!pt::win32::type_text(final_text, error)) {
     PT_ERROR("cannot type the text: " + error);
-    g_mic.set_state(pt::win32::MicButtonState::Attention, error);
+    set_tray(pt::win32::TrayState::Error, "V2T — " + error);
     return;
   }
   if (g_config.auto_submit) {
@@ -770,10 +767,6 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       }
       return 0;
 
-    case WM_APP_STOP:
-      stop_dictation(false);
-      return 0;
-
     case WM_APP_TAKE_LIMIT:
       if (g_shared.state == AppState::Recording) {
         const int minutes = g_config.max_buffer_seconds / 60;
@@ -791,15 +784,11 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       stop_dictation(true);
       return 0;
 
-    case WM_APP_QUIT:
-      PostQuitMessage(0);
-      return 0;
-
     case WM_APP_RESULT: {
       std::unique_ptr<Result> result(reinterpret_cast<Result*>(l_param));
       if (result == nullptr) return 0;
 
-      g_shared.state = AppState::Idle;
+      set_app_state(AppState::Idle);
       g_audio.stop();
       set_tray(pt::win32::TrayState::Waiting, "V2T — waiting for the hotkey");
       // Once this handler has typed the text, give the take's memory back.
@@ -808,22 +797,18 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
       PostMessage(g_window, WM_APP_REFRESH_SETTINGS, 0, 0);
 
       if (!result->ok) {
-        // Something went wrong (no microphone, no model, ...): say so on the
-        // button and stay idle.
+        // Something went wrong (no microphone, no model, ...): say so in the
+        // tray and stay idle.
         PT_ERROR(result->error);
         set_tray(pt::win32::TrayState::Error, "V2T — " + result->error);
-        g_mic.show(g_config.mic_button_edge, result->error);
-        g_mic.set_state(pt::win32::MicButtonState::Attention, result->error);
         return 0;
       }
 
       if (result->text.empty()) {
-        g_mic.hide();
         PT_INFO("nothing was transcribed");
         return 0;
       }
 
-      g_mic.hide();
       type_result(result->text);
       return 0;
     }
@@ -889,12 +874,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
         return 0;
       }
       if (g_shared.state == AppState::Recording) {
-        // Green while the microphone is picking you up, grey when it is not.
         const bool loud = g_input_level.load() > 0.008f;
-        g_mic.set_state(loud ? pt::win32::MicButtonState::Active
-                             : pt::win32::MicButtonState::Idle,
-                        loud ? "listening" : "recording");
-
         // A microphone that never delivers anything is the one failure that
         // is invisible otherwise: say so instead of transcribing silence.
         const double now = static_cast<double>(GetTickCount64());
@@ -907,8 +887,6 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM w_param, LPARAM l_p
           }
           set_tray(pt::win32::TrayState::Error,
                    "V2T — no sound from the microphone");
-          g_mic.set_state(pt::win32::MicButtonState::Attention,
-                          "no sound from the microphone");
         } else if (loud && g_tray.state_is_error()) {
           g_silence_reported = false;
           set_tray(pt::win32::TrayState::Recording, "V2T — recording");
@@ -1007,6 +985,17 @@ int capture_check() {
   return ok ? 0 : 1;
 }
 
+// The .gguf file in the model folder next to the exe, or "" when there is none.
+std::string bundled_model(const std::string& exe_dir) {
+  const std::string folder = pt::win32::join_path(exe_dir, "model");
+  WIN32_FIND_DATAA found;
+  const HANDLE search =
+      FindFirstFileA(pt::win32::join_path(folder, "*.gguf").c_str(), &found);
+  if (search == INVALID_HANDLE_VALUE) return std::string();
+  FindClose(search);
+  return pt::win32::join_path(folder, found.cFileName);
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1028,21 +1017,13 @@ int main(int argc, char** argv) {
     if (arg == "--config" && i + 1 < argc) {
       config_path = argv[++i];
     } else if (arg == "--render-icon") {
-      // Writes the mic button to a BMP so the icon can be checked without a
-      // screenshot.
+      // Writes the tray icons to BMPs so they can be checked without a
+      // screenshot, for a dark and a light taskbar.
       if (i + 1 >= argc) {
         std::fprintf(stderr, "missing value for --render-icon\n");
         return 2;
       }
       const std::string output = argv[++i];
-      pt::win32::MicButton button;
-      if (!button.render_to_file(output, pt::win32::MicButtonState::Active)) {
-        std::fprintf(stderr, "error: cannot write %s\n", output.c_str());
-        return 1;
-      }
-      std::fprintf(stderr, "wrote %s\n", output.c_str());
-
-      // The four tray icons next to it, for a dark and a light taskbar.
       const pt::win32::TrayState states[] = {
           pt::win32::TrayState::Waiting, pt::win32::TrayState::Recording,
           pt::win32::TrayState::Working, pt::win32::TrayState::Error};
@@ -1067,7 +1048,7 @@ int main(int argc, char** argv) {
       std::fprintf(stderr,
                    "V2T controller\n"
                    "  --config <path>    configuration file (default: config.json next to the exe)\n"
-                   "  --render-icon <bmp>  write the mic button and the tray icons to bitmaps and exit\n");
+                   "  --render-icon <name>  write the tray icons to <name>.<state>.bmp and exit\n");
       return 0;
     }
   }
@@ -1078,12 +1059,16 @@ int main(int argc, char** argv) {
   if (!config_error.empty()) {
     std::fprintf(stderr, "note: %s\n", config_error.c_str());
   }
+  // The download ships the model next to the exe, so nothing has to be set.
+  if (g_config.model_path.empty()) g_config.model_path = bundled_model(exe_dir);
   if (g_config.model_path.empty()) {
-    std::fprintf(stderr,
-                 "error: no model_path in %s\n"
-                 "       set it to your Parakeet GGUF, for example:\n"
-                 "       \"model_path\": \"C:/Users/.../parakeet-unified-en-0.6b-Q8_0.gguf\"\n",
-                 config_path.c_str());
+    std::fprintf(stderr, "error: no model in %s\\model and no model_path in %s\n",
+                 exe_dir.c_str(), config_path.c_str());
+    // Started from Explorer there is no terminal: say it where it is seen.
+    MessageBoxW(nullptr,
+                L"The speech model is missing.\n\nExtract the whole V2T zip file first, "
+                L"then open V2T.exe from the extracted folder.",
+                L"V2T", MB_OK | MB_ICONERROR);
     return 2;
   }
   if (g_config.engine_dir.empty()) {
@@ -1133,7 +1118,7 @@ int main(int argc, char** argv) {
   }
   g_taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
 
-  // A hidden message window: the hotkey hook and the mic button talk to it.
+  // A hidden message window: the hotkey hook and the tray icon talk to it.
   WNDCLASSEXW window_class;
   ZeroMemory(&window_class, sizeof(window_class));
   window_class.cbSize = sizeof(window_class);
@@ -1142,7 +1127,7 @@ int main(int argc, char** argv) {
   window_class.lpszClassName = L"V2TController";
   RegisterClassExW(&window_class);
 
-  g_window = CreateWindowExW(0, L"V2TController", L"", WS_OVERLAPPEDWINDOW, 0, 0, 1, 1,
+  g_window = CreateWindowExW(0, L"V2TController", L"waiting", WS_OVERLAPPEDWINDOW, 0, 0, 1, 1,
                              nullptr, nullptr, window_class.hInstance, nullptr);
   if (g_window == nullptr) {
     std::fprintf(stderr, "error: cannot create the controller window\n");
@@ -1191,11 +1176,6 @@ int main(int argc, char** argv) {
       PT_INFO("tray icon created");
     }
   }
-
-  // The mic button: click stops the recording, right-click quits.
-  g_mic.set_callbacks(
-      [] { PostMessage(g_window, WM_APP_STOP, 0, 0); },
-      [] { PostMessage(g_window, WM_APP_QUIT, 0, 0); });
 
   // 10 Hz is plenty for the level meter and costs nothing.
   SetTimer(g_window, 1, 100, nullptr);

@@ -44,7 +44,7 @@ step "controller hotkey" python tests/controller_test.py
 step "every hotkey press counts" python tests/hotkey_stress.py --cycles 8
 step "tray menu settings" python tests/tray_menu_test.py
 step "the model is released when idle" python tests/idle_unload_test.py --idle-seconds 5
-step "the mic button renders" python tests/icon_test.py
+step "the tray icons render" python tests/icon_test.py
 step "offline audit (no networking DLL)" python tests/audit.py --model "$MODEL" \
   --file "$REFERENCE_WAV"
 

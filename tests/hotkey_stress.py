@@ -21,7 +21,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from controller_test import (REPO, VK_RCONTROL, VK_RMENU, find_mic_button, key,  # noqa: E402
+from controller_test import (REPO, VK_RCONTROL, VK_RMENU, take_running, key,  # noqa: E402
                              read_log, refuse_if_v2t_running)
 
 
@@ -106,12 +106,12 @@ def main() -> int:
             sys.exit("error: the controller did not start")
         time.sleep(0.5)
         for cycle in range(args.cycles):
-            # start: the mic button must appear after ONE press
+            # start: a take must start after ONE press
             human_press()
-            if not wait(find_mic_button, 1.5):
+            if not wait(take_running, 1.5):
                 missed_start += 1
                 human_press()  # the second press the user had to make
-                if not wait(find_mic_button, 1.5):
+                if not wait(take_running, 1.5):
                     sys.exit(f"error: cycle {cycle}: no take started even after two presses")
             time.sleep(0.9)
             # stop: the take must end after ONE press

@@ -1,0 +1,4 @@
+// The icon and the manifest of both programs. The manifest makes paths UTF-8,
+// so V2T also runs from a folder with non-English letters in its name.
+1 ICON "v2t.ico"
+1 24 "v2t.manifest"
