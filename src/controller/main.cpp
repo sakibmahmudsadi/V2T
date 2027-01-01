@@ -42,6 +42,7 @@
 #include "platform/win32/paths.h"
 #include "platform/win32/tray.h"
 #include "platform/win32/typing.h"
+#include "platform/win32/ui.h"
 #include "platform/win32/settings_dialog.h"
 #include "platform/win32/words_dialog.h"
 #include "platform/win32/worker_client.h"
@@ -473,11 +474,11 @@ void open_hotkey_dialog() {
             PT_ERROR("cannot use the new hotkey: " + error);
           } else {
             g_config.hotkey = names;
-            PT_INFO("hotkey changed to " + describe_hotkey(names));
-            refresh_settings();
             if (!pt::set_config_hotkey(g_config_path, names, error)) {
               PT_ERROR("the new hotkey works now but was not saved: " + error);
             }
+            PT_INFO("hotkey changed to " + describe_hotkey(names));
+            refresh_settings();
           }
         }
         PostMessage(g_window, WM_APP_TRIM, 0, 0);
@@ -635,6 +636,8 @@ void open_settings() {
   actions.set_full_stop = [](bool on) {
     set_setting(g_config.full_stop, on, "full_stop", "full stops");
   };
+  // What drawing the window touched is not needed while waiting.
+  actions.closed = [] { PostMessage(g_window, WM_APP_TRIM, 0, 0); };
   if (!g_settings.open(settings_view(), std::move(actions))) {
     PT_ERROR("cannot open the settings window");
   }
@@ -668,6 +671,7 @@ void show_tray_menu(HWND hwnd) {
   AppendMenuW(menu, MF_SEPARATOR, 0, nullptr);
   AppendMenuW(menu, MF_STRING, pt::win32::kTrayCommandQuit, L"Quit V2T");
   SetMenuDefaultItem(menu, pt::win32::kTrayCommandSettings, FALSE);
+  pt::win32::ui::use_themed_menus();
   SetForegroundWindow(hwnd);
   TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, point.x, point.y, 0, hwnd, nullptr);
   DestroyMenu(menu);
@@ -1006,6 +1010,9 @@ int capture_check() {
 }  // namespace
 
 int main(int argc, char** argv) {
+  // Without this Windows draws everything at 100 % and stretches it: blurry
+  // text on a scaled display. Must run before the first window exists.
+  SetProcessDPIAware();
   attach_parent_console();
   const std::string exe_dir = pt::win32::exe_dir();
 

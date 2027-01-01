@@ -18,6 +18,14 @@ constexpr int kMargin = 24;
 
 MicButton* g_instance = nullptr;
 
+// A length on this display; the constants above are for 100 % scaling.
+int scaled(int value) {
+  const HDC screen = GetDC(nullptr);
+  const int dpi = GetDeviceCaps(screen, LOGPIXELSY);
+  ReleaseDC(nullptr, screen);
+  return MulDiv(value, dpi, 96);
+}
+
 std::wstring widen(const std::string& value) {
   if (value.empty()) return std::wstring();
   const int needed = MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
@@ -53,9 +61,10 @@ bool MicButton::show(const std::string& edge, std::string& err) {
     }
 
     g_instance = this;
+    const int size = scaled(kButtonSize);
     window_ = CreateWindowExW(
         WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE | WS_EX_LAYERED,
-        kClassName, L"", WS_POPUP, 0, 0, kButtonSize, kButtonSize, nullptr, nullptr,
+        kClassName, L"", WS_POPUP, 0, 0, size, size, nullptr, nullptr,
         window_class.hInstance, nullptr);
     if (window_ == nullptr) {
       err = "cannot create the mic button window";
@@ -64,7 +73,7 @@ bool MicButton::show(const std::string& edge, std::string& err) {
     }
 
     // Click-through except on the button glyph itself.
-    const HRGN region = CreateRoundRectRgn(0, 0, kButtonSize, kButtonSize, 24, 24);
+    const HRGN region = CreateRoundRectRgn(0, 0, size, size, scaled(24), scaled(24));
     SetWindowRgn(window_, region, TRUE);
   }
 
@@ -93,18 +102,20 @@ void MicButton::set_state(MicButtonState state, const std::string& tooltip) {
 void MicButton::update_position() {
   if (window_ == nullptr) return;
 
+  const int size = scaled(kButtonSize);
+  const int margin = scaled(kMargin);
   RECT rect;
   SystemParametersInfo(SPI_GETWORKAREA, 0, &rect, 0);
   const int work_width = rect.right - rect.left;
   const int work_height = rect.bottom - rect.top;
-  const int y = rect.top + (work_height - kButtonSize) / 2;
+  const int y = rect.top + (work_height - size) / 2;
 
   if (edge_ == "left") {
-    SetWindowPos(window_, HWND_TOPMOST, rect.left + kMargin, y, kButtonSize, kButtonSize,
+    SetWindowPos(window_, HWND_TOPMOST, rect.left + margin, y, size, size,
                  SWP_NOACTIVATE | SWP_SHOWWINDOW);
   } else {
-    SetWindowPos(window_, HWND_TOPMOST, rect.right - kButtonSize - kMargin, y, kButtonSize,
-                 kButtonSize, SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    SetWindowPos(window_, HWND_TOPMOST, rect.right - size - margin, y, size, size,
+                 SWP_NOACTIVATE | SWP_SHOWWINDOW);
   }
 }
 
@@ -212,8 +223,8 @@ LRESULT CALLBACK MicButton::window_proc(HWND hwnd, UINT message, WPARAM w_param,
       return 0;
     case WM_MOUSEACTIVATE:
       // Click-through everywhere except on the glyph.
-      if (GET_X_LPARAM(l_param) >= 4 && GET_X_LPARAM(l_param) <= kButtonSize - 4 &&
-          GET_Y_LPARAM(l_param) >= 4 && GET_Y_LPARAM(l_param) <= kButtonSize - 4) {
+      if (GET_X_LPARAM(l_param) >= 4 && GET_X_LPARAM(l_param) <= scaled(kButtonSize) - 4 &&
+          GET_Y_LPARAM(l_param) >= 4 && GET_Y_LPARAM(l_param) <= scaled(kButtonSize) - 4) {
         return MA_ACTIVATE;
       }
       return MA_NOACTIVATE;

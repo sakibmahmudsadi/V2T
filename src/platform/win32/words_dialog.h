@@ -13,6 +13,8 @@
 #include <utility>
 #include <vector>
 
+#include "platform/win32/ui.h"
+
 namespace pt {
 namespace win32 {
 
@@ -40,6 +42,8 @@ class WordFixesDialog {
   void on_select();
   void update_buttons();
   void say(const std::string& text, bool problem);
+  void draw_row(const DRAWITEMSTRUCT& item) const;
+  void draw_scroll_mark() const;
   void close();
 
   HWND window_ = nullptr;
@@ -48,9 +52,8 @@ class WordFixesDialog {
   HWND typed_ = nullptr;
   HWND remove_button_ = nullptr;
   HWND status_ = nullptr;
-  HFONT font_ = nullptr;
-  HBRUSH background_ = nullptr;
-  bool status_is_problem_ = false;
+  HWND empty_ = nullptr;
+  ui::Skin skin_;
   Fixes fixes_;
   Changed changed_;
 };

@@ -27,13 +27,22 @@ Press **Esc** to cancel a take. V2T uses NVIDIA's **Parakeet Unified EN 0.6B** s
 - **Word fixes:** teach it the words it gets wrong, such as *Jimini → Gemini*
 - **Type again:** types your last text again if it went to the wrong window
 - **Your own hotkey:** press the 2 or 3 keys you want and save
+- **Dark and light mode:** the windows and the tray menu follow your Windows setting
 - **Starts with Windows:** can be turned off in Task Manager → *Startup apps*
 
 ## Screenshots
 
 <div align="center">
-  <img src="docs/media/settings.png" alt="V2T Settings window" width="460"><br>
-  <b>Settings</b>
+  <table>
+    <tr>
+      <td align="center"><img src="docs/media/settings-dark.png" alt="Settings Dark Mode" width="400"/><br><b>Settings (Dark Mode)</b></td>
+      <td align="center"><img src="docs/media/settings-light.png" alt="Settings Light Mode" width="400"/><br><b>Settings (Light Mode)</b></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="docs/media/word-fixes.png" alt="Word Fixes" width="400"/><br><b>Word Fixes</b></td>
+      <td align="center"><img src="docs/media/change-hotkey.png" alt="Change Hotkey" width="400"/><br><b>Change Hotkey</b></td>
+    </tr>
+  </table>
 </div>
 
 The tray icon next to the clock shows what V2T is doing:

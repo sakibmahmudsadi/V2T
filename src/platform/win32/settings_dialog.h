@@ -12,6 +12,8 @@
 #include <functional>
 #include <string>
 
+#include "platform/win32/ui.h"
+
 namespace pt {
 namespace win32 {
 
@@ -28,6 +30,7 @@ struct SettingsActions {
   std::function<void()> word_fixes;
   std::function<void(bool)> set_question_marks;
   std::function<void(bool)> set_full_stop;
+  std::function<void()> closed;
 };
 
 class SettingsDialog {
@@ -53,9 +56,7 @@ class SettingsDialog {
   HWND questions_ = nullptr;
   HWND full_stop_ = nullptr;
   HWND words_label_ = nullptr;
-  HFONT font_ = nullptr;
-  HFONT heading_font_ = nullptr;
-  HBRUSH background_ = nullptr;
+  ui::Skin skin_;
   SettingsActions actions_;
 };
 

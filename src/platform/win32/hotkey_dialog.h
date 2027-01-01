@@ -17,6 +17,8 @@
 #include <string>
 #include <vector>
 
+#include "platform/win32/ui.h"
+
 namespace pt {
 namespace win32 {
 
@@ -52,10 +54,7 @@ class HotkeyDialog {
   HWND combo_label_ = nullptr;
   HWND status_label_ = nullptr;
   HWND save_button_ = nullptr;
-  HFONT text_font_ = nullptr;
-  HFONT combo_font_ = nullptr;
-  HBRUSH background_ = nullptr;
-  bool status_is_problem_ = false;
+  ui::Skin skin_;
   std::vector<uint16_t> chosen_;
   Done done_;
 };

@@ -5,32 +5,13 @@ namespace win32 {
 namespace {
 
 constexpr wchar_t kClassName[] = L"V2TSettings";
-constexpr int kClientWidth = 460;
-constexpr int kClientHeight = 290;
+constexpr int kClientWidth = 500;
+constexpr int kClientHeight = 272;
 
 constexpr int kHotkeyId = 201;
 constexpr int kQuestionsId = 202;
 constexpr int kFullStopId = 203;
 constexpr int kWordsId = 204;
-
-std::wstring widen(const std::string& value) {
-  if (value.empty()) return std::wstring();
-  const int needed = MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
-                                          static_cast<int>(value.size()), nullptr, 0);
-  std::wstring result(static_cast<size_t>(needed), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, value.c_str(), static_cast<int>(value.size()), &result[0],
-                      needed);
-  return result;
-}
-
-HWND make_control(HWND parent, const wchar_t* type, const wchar_t* text, DWORD style, int x,
-                  int y, int width, int height, int id, HFONT font) {
-  HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, x, y, width,
-                                 height, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                 GetModuleHandleW(nullptr), nullptr);
-  SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-  return control;
-}
 
 }  // namespace
 
@@ -42,65 +23,39 @@ bool SettingsDialog::open(const SettingsView& view, SettingsActions actions) {
   }
   actions_ = std::move(actions);
 
-  static bool registered = false;
-  if (!registered) {
-    WNDCLASSEXW window_class;
-    ZeroMemory(&window_class, sizeof(window_class));
-    window_class.cbSize = sizeof(window_class);
-    window_class.lpfnWndProc = &SettingsDialog::window_proc;
-    window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    window_class.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-    window_class.lpszClassName = kClassName;
-    if (RegisterClassExW(&window_class) == 0) return false;
-    registered = true;
+  skin_.init();
+  window_ = skin_.create_window(kClassName, L"V2T - Settings", &SettingsDialog::window_proc,
+                                WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT, kClientWidth,
+                                kClientHeight, this);
+  if (window_ == nullptr) {
+    skin_.release();
+    return false;
   }
 
-  const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-  const DWORD ex_style = WS_EX_DLGMODALFRAME | WS_EX_CONTROLPARENT;
-  RECT frame{0, 0, kClientWidth, kClientHeight};
-  AdjustWindowRectEx(&frame, style, FALSE, ex_style);
-  const int width = frame.right - frame.left;
-  const int height = frame.bottom - frame.top;
-  RECT work{0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
-  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+  // A sheet of rows: the name at 20, the value at 124, the control up to 480.
+  skin_.add_rule(0);
+  skin_.add_label(window_, L"Hotkey", {20, 22, 116, 42}, skin_.body(), ui::Ink::Muted, false);
+  hotkey_label_ = skin_.add_label(window_, L"", {124, 22, 384, 42}, skin_.body(),
+                                  ui::Ink::Text, false, SS_LEFT | SS_ENDELLIPSIS);
+  hotkey_button_ = skin_.add_button(window_, L"Change...", {392, 16, 480, 48}, kHotkeyId);
 
-  window_ = CreateWindowExW(ex_style, kClassName, L"V2T - Settings", style,
-                            work.left + (work.right - work.left - width) / 2,
-                            work.top + (work.bottom - work.top - height) / 2, width, height,
-                            nullptr, nullptr, GetModuleHandleW(nullptr), this);
-  if (window_ == nullptr) return false;
+  skin_.add_rule(64);
+  skin_.add_label(window_, L"Punctuation", {20, 80, 116, 100}, skin_.body(), ui::Ink::Muted,
+                  false);
+  questions_ = skin_.add_check(window_, L"Add ? to questions", {116, 74, 488, 106},
+                                kQuestionsId);
+  full_stop_ = skin_.add_check(window_, L"End other sentences with a full stop",
+                                {116, 106, 488, 138}, kFullStopId);
 
-  font_ = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                      OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH,
-                      L"Segoe UI");
-  heading_font_ = CreateFontW(-15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                              OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                              DEFAULT_PITCH, L"Segoe UI");
-  background_ = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
+  skin_.add_rule(148);
+  skin_.add_label(window_, L"Word fixes", {20, 170, 116, 190}, skin_.body(), ui::Ink::Muted,
+                  false);
+  words_label_ = skin_.add_label(window_, L"", {124, 170, 384, 190}, skin_.body(),
+                                 ui::Ink::Text, false);
+  skin_.add_button(window_, L"Edit...", {392, 164, 480, 196}, kWordsId);
 
-  // Hotkey
-  make_control(window_, L"STATIC", L"Hotkey", SS_LEFT, 20, 16, 300, 20, 0, heading_font_);
-  hotkey_label_ = make_control(window_, L"STATIC", L"", SS_LEFT | SS_ENDELLIPSIS, 20, 40, 300,
-                               24, 0, font_);
-  hotkey_button_ = make_control(window_, L"BUTTON", L"Change...", WS_TABSTOP | BS_PUSHBUTTON,
-                                330, 36, 110, 30, kHotkeyId, font_);
-
-  // Punctuation
-  make_control(window_, L"STATIC", L"Punctuation", SS_LEFT, 20, 84, 300, 20, 0, heading_font_);
-  questions_ = make_control(window_, L"BUTTON", L"Add ? to questions",
-                            WS_TABSTOP | BS_AUTOCHECKBOX, 20, 108, 420, 24, kQuestionsId, font_);
-  full_stop_ = make_control(window_, L"BUTTON", L"End other sentences with a full stop",
-                            WS_TABSTOP | BS_AUTOCHECKBOX, 20, 134, 420, 24, kFullStopId, font_);
-
-  // Word fixes
-  make_control(window_, L"STATIC", L"Word fixes", SS_LEFT, 20, 176, 300, 20, 0, heading_font_);
-  words_label_ = make_control(window_, L"STATIC", L"", SS_LEFT, 20, 200, 300, 24, 0, font_);
-  make_control(window_, L"BUTTON", L"Edit...", WS_TABSTOP | BS_PUSHBUTTON, 330, 196, 110, 30,
-               kWordsId, font_);
-
-  make_control(window_, L"BUTTON", L"Close", WS_TABSTOP | BS_DEFPUSHBUTTON, 330, 246, 110, 30,
-               IDCANCEL, font_);
+  skin_.add_rule(212);
+  skin_.add_button(window_, L"Close", {392, 226, 480, 258}, IDCANCEL);
 
   refresh(view);
   ShowWindow(window_, SW_SHOW);
@@ -110,7 +65,7 @@ bool SettingsDialog::open(const SettingsView& view, SettingsActions actions) {
 
 void SettingsDialog::refresh(const SettingsView& view) {
   if (window_ == nullptr) return;
-  SetWindowTextW(hotkey_label_, widen(view.hotkey).c_str());
+  SetWindowTextW(hotkey_label_, ui::widen(view.hotkey).c_str());
   EnableWindow(hotkey_button_, view.idle ? TRUE : FALSE);
   SendMessageW(questions_, BM_SETCHECK, view.question_marks ? BST_CHECKED : BST_UNCHECKED, 0);
   SendMessageW(full_stop_, BM_SETCHECK, view.full_stop ? BST_CHECKED : BST_UNCHECKED, 0);
@@ -133,11 +88,8 @@ void SettingsDialog::close() {
   HWND window = window_;
   window_ = nullptr;
   DestroyWindow(window);
-  DeleteObject(font_);
-  DeleteObject(heading_font_);
-  DeleteObject(background_);
-  font_ = heading_font_ = nullptr;
-  background_ = nullptr;
+  skin_.release();
+  if (actions_.closed) actions_.closed();
 }
 
 LRESULT CALLBACK SettingsDialog::window_proc(HWND hwnd, UINT message, WPARAM w_param,
@@ -150,6 +102,9 @@ LRESULT CALLBACK SettingsDialog::window_proc(HWND hwnd, UINT message, WPARAM w_p
   if (self == nullptr || self->window_ != hwnd) {
     return DefWindowProcW(hwnd, message, w_param, l_param);
   }
+
+  LRESULT result = 0;
+  if (self->skin_.handle(hwnd, message, w_param, l_param, result)) return result;
 
   switch (message) {
     case DM_GETDEFID:
@@ -189,13 +144,6 @@ LRESULT CALLBACK SettingsDialog::window_proc(HWND hwnd, UINT message, WPARAM w_p
     case WM_CLOSE:
       self->close();
       return 0;
-    case WM_CTLCOLORSTATIC:
-    case WM_CTLCOLORBTN: {
-      HDC dc = reinterpret_cast<HDC>(w_param);
-      SetBkColor(dc, GetSysColor(COLOR_WINDOW));
-      SetTextColor(dc, GetSysColor(COLOR_WINDOWTEXT));
-      return reinterpret_cast<LRESULT>(self->background_);
-    }
     default:
       break;
   }

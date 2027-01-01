@@ -9,36 +9,18 @@ namespace win32 {
 namespace {
 
 constexpr wchar_t kClassName[] = L"V2THotkeyDialog";
+constexpr char kWaiting[] = "Waiting for keys...";
 constexpr UINT_PTR kIdleTimer = 1;
 // With the keyboard captured, a forgotten window would leave the keyboard
 // dead; give up after a minute without a key press.
 constexpr UINT kIdleTimeoutMs = 60 * 1000;
-constexpr int kClientWidth = 420;
-constexpr int kClientHeight = 200;
-
-std::wstring widen(const std::string& value) {
-  if (value.empty()) return std::wstring();
-  const int needed = MultiByteToWideChar(CP_UTF8, 0, value.c_str(),
-                                          static_cast<int>(value.size()), nullptr, 0);
-  std::wstring result(static_cast<size_t>(needed), L'\0');
-  MultiByteToWideChar(CP_UTF8, 0, value.c_str(), static_cast<int>(value.size()), &result[0],
-                      needed);
-  return result;
-}
+constexpr int kClientWidth = 440;
+constexpr int kClientHeight = 236;
 
 bool is_ctrl_alt_win(uint16_t code) {
   return code == VK_LCONTROL || code == VK_RCONTROL || code == VK_CONTROL ||
          code == VK_LMENU || code == VK_RMENU || code == VK_MENU || code == VK_LWIN ||
          code == VK_RWIN;
-}
-
-HWND make_control(HWND parent, const wchar_t* type, const wchar_t* text, DWORD style, int x,
-                  int y, int width, int height, int id, HFONT font) {
-  HWND control = CreateWindowExW(0, type, text, WS_CHILD | WS_VISIBLE | style, x, y, width,
-                                 height, parent, reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),
-                                 GetModuleHandleW(nullptr), nullptr);
-  SendMessageW(control, WM_SETFONT, reinterpret_cast<WPARAM>(font), TRUE);
-  return control;
 }
 
 }  // namespace
@@ -77,56 +59,29 @@ bool HotkeyDialog::open(const std::string& current, Done done) {
   done_ = std::move(done);
   chosen_.clear();
 
-  static bool registered = false;
-  if (!registered) {
-    WNDCLASSEXW window_class;
-    ZeroMemory(&window_class, sizeof(window_class));
-    window_class.cbSize = sizeof(window_class);
-    window_class.lpfnWndProc = &HotkeyDialog::window_proc;
-    window_class.hInstance = GetModuleHandleW(nullptr);
-    window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
-    window_class.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
-    window_class.lpszClassName = kClassName;
-    if (RegisterClassExW(&window_class) == 0) return false;
-    registered = true;
+  skin_.init();
+  window_ = skin_.create_window(kClassName, L"V2T - Change hotkey", &HotkeyDialog::window_proc,
+                                WS_EX_TOPMOST | WS_EX_DLGMODALFRAME, kClientWidth,
+                                kClientHeight, this);
+  if (window_ == nullptr) {
+    skin_.release();
+    return false;
   }
 
-  const DWORD style = WS_POPUP | WS_CAPTION | WS_SYSMENU;
-  const DWORD ex_style = WS_EX_TOPMOST | WS_EX_DLGMODALFRAME;
-  RECT frame{0, 0, kClientWidth, kClientHeight};
-  AdjustWindowRectEx(&frame, style, FALSE, ex_style);
-  const int width = frame.right - frame.left;
-  const int height = frame.bottom - frame.top;
-  RECT work{0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN)};
-  SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
+  skin_.add_label(window_, L"Press the keys you want to use, together (2 or 3 keys).",
+                  {20, 12, 420, 32}, skin_.body(), ui::Ink::Text, false);
+  skin_.add_well({0, 44, kClientWidth, 140});
+  skin_.add_rule(44);
+  skin_.add_rule(140);
+  combo_label_ = skin_.add_label(window_, L"", {20, 79, 420, 107}, skin_.large(),
+                                  ui::Ink::Text, true, SS_CENTER);
+  status_label_ = skin_.add_label(window_, L"", {20, 150, 420, 184}, skin_.small_font(),
+                                  ui::Ink::Muted, false);
+  save_button_ = skin_.add_button(window_, L"Save", {236, 190, 324, 222}, IDOK, true);
+  skin_.add_button(window_, L"Cancel", {332, 190, 420, 222}, IDCANCEL);
 
-  window_ = CreateWindowExW(ex_style, kClassName, L"V2T - Change hotkey", style,
-                            work.left + (work.right - work.left - width) / 2,
-                            work.top + (work.bottom - work.top - height) / 2, width, height,
-                            nullptr, nullptr, GetModuleHandleW(nullptr), this);
-  if (window_ == nullptr) return false;
-
-  text_font_ = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                           OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                           DEFAULT_PITCH, L"Segoe UI");
-  combo_font_ = CreateFontW(-26, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE, DEFAULT_CHARSET,
-                            OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
-                            DEFAULT_PITCH, L"Segoe UI");
-  background_ = CreateSolidBrush(GetSysColor(COLOR_WINDOW));
-
-  make_control(window_, L"STATIC", L"Press the keys you want to use, together (2 or 3 keys).",
-               SS_LEFT, 20, 16, 380, 22, 0, text_font_);
-  combo_label_ = make_control(window_, L"STATIC", L"Waiting for keys...", SS_CENTER, 20, 50,
-                              380, 40, 0, combo_font_);
-  status_label_ = make_control(window_, L"STATIC", L"", SS_CENTER, 20, 100, 380, 40, 0,
-                               text_font_);
-  save_button_ = make_control(window_, L"BUTTON", L"Save", BS_DEFPUSHBUTTON | WS_DISABLED, 214,
-                              152, 90, 30, IDOK, text_font_);
-  make_control(window_, L"BUTTON", L"Cancel", BS_PUSHBUTTON, 312, 152, 90, 30, IDCANCEL,
-               text_font_);
-
-  show("Waiting for keys...",
-       "Now: " + current + "    -    Enter saves, Esc cancels", false);
+  show(kWaiting,
+       "Now: " + current + ".  Enter saves, Esc cancels.", false);
   ShowWindow(window_, SW_SHOW);
   SetForegroundWindow(window_);
   SetTimer(window_, kIdleTimer, kIdleTimeoutMs, nullptr);
@@ -135,9 +90,10 @@ bool HotkeyDialog::open(const std::string& current, Done done) {
 
 void HotkeyDialog::show(const std::string& combo, const std::string& status, bool problem) {
   if (window_ == nullptr) return;
-  status_is_problem_ = problem;
-  SetWindowTextW(combo_label_, widen(combo).c_str());
-  SetWindowTextW(status_label_, widen(status).c_str());
+  ui::Skin::set_ink(combo_label_, combo == kWaiting ? ui::Ink::Muted : ui::Ink::Text);
+  ui::Skin::set_ink(status_label_, problem ? ui::Ink::Danger : ui::Ink::Muted);
+  SetWindowTextW(combo_label_, ui::widen(combo).c_str());
+  SetWindowTextW(status_label_, ui::widen(status).c_str());
   EnableWindow(save_button_, chosen_.empty() ? FALSE : TRUE);
 }
 
@@ -179,11 +135,7 @@ void HotkeyDialog::finish(bool saved) {
   HWND window = window_;
   window_ = nullptr;
   DestroyWindow(window);
-  DeleteObject(text_font_);
-  DeleteObject(combo_font_);
-  DeleteObject(background_);
-  text_font_ = combo_font_ = nullptr;
-  background_ = nullptr;
+  skin_.release();
   Done done = std::move(done_);
   done_ = nullptr;
   if (done) done(saved && !keys.empty(), keys);
@@ -200,6 +152,9 @@ LRESULT CALLBACK HotkeyDialog::window_proc(HWND hwnd, UINT message, WPARAM w_par
     return DefWindowProcW(hwnd, message, w_param, l_param);
   }
 
+  LRESULT result = 0;
+  if (self->skin_.handle(hwnd, message, w_param, l_param, result)) return result;
+
   switch (message) {
     case WM_COMMAND:
       if (LOWORD(w_param) == IDOK) {
@@ -214,14 +169,6 @@ LRESULT CALLBACK HotkeyDialog::window_proc(HWND hwnd, UINT message, WPARAM w_par
     case WM_CLOSE:
       self->finish(false);
       return 0;
-    case WM_CTLCOLORSTATIC: {
-      HDC dc = reinterpret_cast<HDC>(w_param);
-      SetBkColor(dc, GetSysColor(COLOR_WINDOW));
-      const bool red = reinterpret_cast<HWND>(l_param) == self->status_label_ &&
-                       self->status_is_problem_;
-      SetTextColor(dc, red ? RGB(196, 43, 28) : GetSysColor(COLOR_WINDOWTEXT));
-      return reinterpret_cast<LRESULT>(self->background_);
-    }
     default:
       break;
   }

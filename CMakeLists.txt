@@ -48,6 +48,7 @@ add_library(ptwin32 STATIC
   src/platform/win32/paths.cpp
   src/platform/win32/tray.cpp
   src/platform/win32/typing.cpp
+  src/platform/win32/ui.cpp
   src/platform/win32/worker_client.cpp
 )
 target_include_directories(ptwin32 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/src)
